@@ -91,6 +91,8 @@ npm run web:check-bundle               # aucun secret ni nom de variable serveur
 
 **Cache des éditions.** `lib/data/cached.ts` : `edition(date, langue)` et la dernière date publiée passent par le cache de données de Next (2 minutes, étiquette `editions`), lus avec un client Supabase sans session (contenu public, 0005). Cocher un mot ou « Ajouter à Anki » purge l'étiquette (`updateTag`). L'audio et le PDF ne sont jamais mis en cache (URL signées de 10 minutes, créées à chaque requête).
 
+**API de Portal OS.** `/api/portal/edition` et `/api/portal/editions` : JSON public en lecture seule (contenu du brief seulement), hors du proxy, CORS `*`, `s-maxage=600` et cache de données de 10 minutes. Détail : `docs/api-portal.md`.
+
 **Grand écran.** À partir de 1024 px en paysage (iPad couché, ordinateur) : barre latérale (logo, Brief/Threads/Vocab/Archive, édition, compte), colonne centrale (date longue, puces, sujets), colonne de droite (Morning Brief et lecteur, marchés). La barre d'onglets du bas est masquée. Tout est sous une seule requête média de `globals.css` : le téléphone (390 px) et la tablette en portrait gardent la colonne de la maquette. Captures : `e2e/wide.spec.ts-snapshots/`.
 
 **Compte.** Téléphone : icône dans l'en-tête du Brief (menu `<details>`, sans JavaScript) ; grand écran : bas de la barre latérale. Visiteur : « Se connecter » ; connecté : l'adresse, « Santé → » et « Se déconnecter » (POST `/auth/signout`).
@@ -121,4 +123,5 @@ Ces points ne peuvent pas être vérifiés hors ligne. Ils sont à cocher au pre
 - [ ] **Grand écran.** iPad couché et ordinateur : barre latérale, trois colonnes, pas de barre d'onglets ; iPad debout : colonne du téléphone.
 - [ ] **Marchés.** Le bloc s'affiche avec des cours du jour depuis Vercel (Yahoo peut refuser les IP de centres de données : sinon, le bloc reste masqué et un avertissement « marchés indisponibles » apparaît dans les journaux).
 - [ ] **Cache.** Une édition publiée apparaît en deux minutes au plus ; cocher un mot du Vocab est visible aussitôt après rechargement.
+- [ ] **API de Portal OS.** `curl -i <SITE_URL>/api/portal/edition` renvoie la dernière édition FR avec `access-control-allow-origin: *` et `cache-control: public, s-maxage=600`, sans `set-cookie` ; un second appel montre `x-vercel-cache: HIT`.
 - [ ] **PWA.** L'installation fonctionne sur iPhone et Android ; l'icône et la couleur de fond sont correctes.

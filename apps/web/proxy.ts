@@ -76,7 +76,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Tout sauf les fichiers statiques de Next, le manifeste et les icônes (lus sans session par le navigateur).
+  // Tout sauf les fichiers statiques de Next, le manifeste et les icônes (lus sans session par le navigateur),
+  // et l'API publique de Portal OS (/api/portal/…) : JSON identique pour tous, sans session ni cookie, jamais
+  // de Set-Cookie (le CDN ne garderait pas la réponse) ; elle pose elle-même CORS, cache et CSP (lib/portal.ts).
   // Exclusions ancrées : /favicon.icoX ou /manifest.webmanifest/x passent par le proxy.
-  matcher: ['/((?!_next/static|_next/image|icons/|manifest\\.webmanifest$|favicon\\.ico$).*)'],
+  matcher: ['/((?!_next/static|_next/image|icons/|api/portal/|manifest\\.webmanifest$|favicon\\.ico$).*)'],
 };
