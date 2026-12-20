@@ -1,7 +1,14 @@
 import { XMLParser } from 'fast-xml-parser';
 import { z } from 'zod';
 
-export type FeedItem = { title: string; link: string | null; description: string; published: string | null };
+export type FeedItem = {
+  title: string;
+  link: string | null;
+  description: string;
+  published: string | null;
+  /** `<source url="…">Nom</source>` (RSS 2.0) : l'éditeur d'un article repris par un agrégateur (Google News). */
+  source?: { url: string; name: string };
+};
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -34,6 +41,14 @@ function linkOf(v: unknown): string | null {
   return typeof href === 'string' && href.trim() ? href.trim() : null;
 }
 
+/** `<source url>` d'un article RSS : seulement avec une URL http(s). */
+function sourceOf(v: unknown): { url: string; name: string } | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const url = (v as Record<string, unknown>)['@_url'];
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) return undefined;
+  return { url: url.trim(), name: textOf(v).trim() };
+}
+
 /** Un élément vide (`<channel></channel>`) est lu comme une chaîne vide : il vaut un objet vide. */
 const emptyAsObject = (v: unknown) => (v === '' ? {} : v);
 const RssDoc = z.object({ rss: z.preprocess(emptyAsObject, z.object({ channel: z.preprocess(emptyAsObject, z.object({ item: z.array(z.unknown()).optional() })) })) });
@@ -48,12 +63,17 @@ export function parseFeed(xml: string): FeedItem[] {
   const doc = parser.parse(xml);
   const rss = RssDoc.safeParse(doc);
   if (rss.success) {
-    return plainObjects(rss.data.rss.channel.item).map((i) => ({
-      title: textOf(i.title),
-      link: linkOf(i.link) ?? (/^https?:/.test(textOf(i.guid)) ? textOf(i.guid) : null),
-      description: textOf(i.description),
-      published: textOf(i.pubDate) || textOf(i['dc:date']) || null,
-    }));
+    return plainObjects(rss.data.rss.channel.item).map((i) => {
+      const item: FeedItem = {
+        title: textOf(i.title),
+        link: linkOf(i.link) ?? (/^https?:/.test(textOf(i.guid)) ? textOf(i.guid) : null),
+        description: textOf(i.description),
+        published: textOf(i.pubDate) || textOf(i['dc:date']) || null,
+      };
+      const source = sourceOf(i.source);
+      if (source) item.source = source;
+      return item;
+    });
   }
   const atom = AtomDoc.safeParse(doc);
   if (atom.success) {
