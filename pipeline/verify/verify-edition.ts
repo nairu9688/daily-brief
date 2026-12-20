@@ -96,7 +96,8 @@ export function verifyEdition(input: unknown, ctx: VerifyContext): VerifyResult 
   const enforceReadFull = (input: SourceRef, storyId?: string): SourceRef => {
     // Un seul nom par média (liste blanche) : « eldiario.es » et « elDiario.es » s'affichent pareil (R3).
     const src = { ...input, outlet: displayOutlet(ctx.whitelist, input.outlet, input.url) };
-    if (src.readFull && !canReadFull(ctx.whitelist, src.url) && !ctx.texts.inNewsletter(src.url)) {
+    // Lu en entier : domaine `full`, lien d'une newsletter du jour, ou article abonné complet du jour (même sur un domaine `meta`).
+    if (src.readFull && !canReadFull(ctx.whitelist, src.url) && !ctx.texts.inNewsletter(src.url) && !ctx.texts.inSubscriberArticle(src.url)) {
       fix('R1', `${src.outlet} : domaine hors liste blanche, passé en « titre + lien »`, storyId);
       return { ...src, readFull: false };
     }

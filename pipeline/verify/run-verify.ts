@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ContextSchema, IsoDateSchema, LANGS, parseEdition, RawCollectionSchema, type Lang, type OpenThread } from '@daily-brief/schema';
+import { articlesSwitch } from '../articles/config';
 import { loadWhitelist } from '../lib/whitelist';
 import type { DiversitySummary } from './diversity';
 import { exitCodeFor, type Issue } from './issues';
 import { parseProgrammeSubjects } from './prepa';
-import { buildSourceTexts, defaultScope, loadSourceTexts, type SourceTexts } from './sources';
+import { buildSourceTexts, defaultScope, loadSourceTexts, loadSubscriberArticles, type SourceTexts } from './sources';
 import { verifyEdition } from './verify-edition';
 
 export type RunVerifyOptions = {
@@ -13,6 +14,8 @@ export type RunVerifyOptions = {
   date: string;
   whitelistPath: string;
   programmePath: string;
+  /** Configuration des articles abonnés (interrupteur) ; par défaut, pipeline/config/articles.json. */
+  articlesConfigPath?: string;
 };
 
 export type RunVerifyResult = {
@@ -69,11 +72,21 @@ export function runVerify(opts: RunVerifyOptions): RunVerifyResult {
     }
   }
   const whitelist = loadWhitelist(opts.whitelistPath);
+  // Articles abonnés : lus seulement quand l'interrupteur est à on ; à off, `articles/` est ignoré.
+  const articles = articlesSwitch(opts.articlesConfigPath);
+  if (articles.error) issues.push({ rule: 'R1', level: 'warning', message: `articles.json illisible, articles abonnés ignorés : ${articles.error}` });
+  if (articles.enabled) {
+    try {
+      for (const f of loadSubscriberArticles(dayDir, whitelist).rejected) issues.push({ rule: 'R1', level: 'warning', message: `articles/${f} ignoré : en-tête illisible, URL hors liste blanche ou d’un autre média` });
+    } catch (e) {
+      inputError('articles/', e);
+    }
+  }
   if (rawOk) {
     try {
-      texts = loadSourceTexts(dayDir, defaultScope(whitelist));
+      texts = loadSourceTexts(dayDir, defaultScope(whitelist), { subscriberArticles: articles.enabled });
     } catch (e) {
-      inputError('newsletters/', e);
+      inputError('newsletters/ ou articles/', e);
     }
   }
 

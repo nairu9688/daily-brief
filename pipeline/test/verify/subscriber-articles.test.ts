@@ -1,0 +1,67 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { formatArticleFile, type ArticleFile } from '../../articles/article-file';
+import { canReadFull, loadWhitelist } from '../../lib/whitelist';
+import { buildSourceTexts, loadSubscriberArticles } from '../../verify/sources';
+import { verifyEdition } from '../../verify/verify-edition';
+import { fixtureEdition, WHITELIST_PATH } from '../helpers';
+
+const wl = loadWhitelist(WHITELIST_PATH);
+const URL_LM = 'https://www.lemonde.fr/politique/article/2026/11/05/budget_1.html';
+const BASE: ArticleFile = {
+  article: 'm1',
+  source: 'Le Monde',
+  outlet: 'lemonde.fr',
+  outletName: 'Le Monde',
+  title: 'Le Sénat adopte le budget',
+  author: 'non indiqué',
+  date: '2026-11-05',
+  lang: 'fr',
+  url: URL_LM,
+  originalUrl: URL_LM,
+  europresse: false,
+  rubric: 'politique',
+  complete: true,
+};
+
+function dayWith(files: Record<string, string>): string {
+  const day = mkdtempSync(join(tmpdir(), 'abonnes-'));
+  mkdirSync(join(day, 'articles'));
+  for (const [f, t] of Object.entries(files)) writeFileSync(join(day, 'articles', f), t);
+  return day;
+}
+
+describe('articles abonnés dans brief:verify (R1)', () => {
+  it('relit un article complet ; refuse un en-tête forgé, une URL hors liste, http, ou d’un autre média que sa clé', () => {
+    const day = dayWith({
+      '01-ok.md': formatArticleFile(BASE, 'Texte.'),
+      '02-forge.md': `---\noutlet: "lemonde.fr"\nurl: "${URL_LM}"\n---\n\nTexte.`,
+      '03-hors-liste.md': formatArticleFile({ ...BASE, url: 'https://evil.example/a', outlet: 'evil.example' }, 'Texte.'),
+      '04-http.md': formatArticleFile({ ...BASE, url: 'http://www.lemonde.fr/a' }, 'Texte.'),
+      '05-autre-media.md': formatArticleFile({ ...BASE, url: 'https://www.lefigaro.fr/a' }, 'Texte.'),
+      'notes.txt': 'ignoré',
+    });
+    const r = loadSubscriberArticles(day, wl);
+    expect(r.articles.map((a) => a.url)).toEqual(['https://lemonde.fr/politique/article/2026/11/05/budget_1.html']);
+    expect(r.rejected).toEqual(['02-forge.md', '03-hors-liste.md', '04-http.md', '05-autre-media.md']);
+  });
+
+  it('lemonde.fr reste « meta » : seul un article complet du jour le fait lire ; « Complet: non » reste « titre + lien »', () => {
+    expect(canReadFull(wl, URL_LM)).toBe(false);
+    const ed = fixtureEdition('fr');
+    ed.sections[0].stories[0].sources.push({ outlet: 'Le Monde', title: 'Le Sénat adopte le budget', url: URL_LM, lang: 'fr', readFull: true });
+    const ctx = (complete: boolean) => ({
+      texts: buildSourceTexts([], [], {}, [{ url: URL_LM, text: 'Texte.', complete }]),
+      whitelist: wl,
+      prepaSubjects: new Map(),
+      openThreads: [],
+    });
+    const lemonde = (r: ReturnType<typeof verifyEdition>) => r.edition!.sections[0].stories[0].sources.find((s) => s.url === URL_LM);
+    expect(lemonde(verifyEdition(ed, ctx(true)))).toMatchObject({ readFull: true });
+    const non = verifyEdition(ed, ctx(false));
+    expect(lemonde(non)).toMatchObject({ readFull: false });
+    expect(non.issues.map((i) => i.message)).toContain('Le Monde : domaine hors liste blanche, passé en « titre + lien »');
+  });
+});
