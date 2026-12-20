@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RawCollectionSchema } from '@daily-brief/schema';
 import { EXA_SEARCH } from '../../collect/exa';
+import { GDELT_DOC } from '../../collect/gdelt';
+import { GOOGLE_NEWS_RSS } from '../../collect/googlenews';
 import type { HttpFetch } from '../../collect/http';
 import { runCollect, type CollectKeys, type RunCollectOptions } from '../../collect/run-collect';
 import { THENEWSAPI_BASE } from '../../collect/thenewsapi';
@@ -17,16 +19,27 @@ const DAY = '2026-11-06';
 const KEYS: CollectKeys = { thenewsapi: 'tna-SECRET-123', exa: 'exa-SECRET-456', webz: 'WEBZ-SECRET-789' };
 const PAGE = readFileSync(repoPath('fixtures/api/article-euronews.html'), 'utf8');
 const RSS = readFileSync(repoPath('fixtures/api/rss-euronews-fr.xml'), 'utf8');
+const GN = readFileSync(repoPath('fixtures/api/googlenews-search-fr.xml'), 'utf8');
+const EMPTY_FEED = '<?xml version="1.0"?><rss version="2.0"><channel><title>vide</title></channel></rss>';
 const wl = loadWhitelist(WHITELIST_PATH);
+const FEEDS = JSON.parse(readFileSync(FEEDS_PATH, 'utf8')).feeds.length;
 
 /** Réseau simulé : une réponse par source, les pages des domaines full, 404 ailleurs. */
-function network(overrides: Record<string, Reply | ((url: string) => Reply)> = {}) {
+function network(overrides: Record<string, Reply | ((url: string, init?: { body?: string }) => Reply)> = {}) {
   return fakeHttp({
     [`${THENEWSAPI_BASE}/top`]: (url) =>
       url.includes('language=fr') && url.includes('categories=politics&') && !url.includes('page=') ? { json: apiFixture('thenewsapi-top.json') } : { json: { data: [] } },
     [`${THENEWSAPI_BASE}/similar/`]: { json: apiFixture('thenewsapi-similar.json') },
-    [EXA_SEARCH]: { json: apiFixture('exa-search.json') },
+    // Une recherche sur un seul domaine est celle d'un titre Google News chez son éditeur (Le Monde seulement est retrouvé).
+    [EXA_SEARCH]: (_url: string, init?: { body?: string }): Reply =>
+      JSON.parse(init?.body ?? '{}').includeDomains?.length === 1
+        ? JSON.parse(init!.body!).includeDomains[0] === 'lemonde.fr'
+          ? { json: { results: [{ url: 'https://www.lemonde.fr/international/article/2026/12/19/israel-manifestants_1.html', title: 'Israël : des milliers de manifestants défilent à Tel-Aviv à l’appel de Nétanyahou contre le gouvernement Eisenkot', publishedDate: '2026-12-19T22:40:00.000Z' }] } }
+          : { json: { results: [] } }
+        : { json: apiFixture('exa-search.json') },
     [WEBZ_LITE]: { json: apiFixture('webz-news-lite.json') },
+    [GOOGLE_NEWS_RSS]: (url) => ({ body: url.includes('hl=fr') ? GN : EMPTY_FEED, type: 'application/xml; charset=utf-8' }),
+    [GDELT_DOC]: (url) => (url.includes('sourcelang%3Afrench') ? { json: apiFixture('gdelt-artlist-fr.json') } : { json: {} }),
     'https://fr.euronews.com/rss': { body: RSS, type: 'application/rss+xml' },
     'https://fr.euronews.com/20': { body: PAGE },
     'https://sudradio.fr/': { body: PAGE },
@@ -34,6 +47,12 @@ function network(overrides: Record<string, Reply | ((url: string) => Reply)> = {
     ...overrides,
   });
 }
+
+/** TheNewsAPI réactivée en découverte principale (configuration d'avant le 20/12/2026). */
+const TNA = (c: any) => {
+  c.thenewsapi.enabled = true;
+  c.primary = 'thenewsapi';
+};
 
 function setup(configPatch?: (c: any) => void) {
   const outDir = mkdtempSync(join(tmpdir(), 'collect-'));
@@ -45,7 +64,7 @@ function setup(configPatch?: (c: any) => void) {
     writeFileSync(configPath, JSON.stringify(c));
   }
   const run = (fetch: HttpFetch, keys: CollectKeys = KEYS, date = DAY, extra: Partial<RunCollectOptions> = {}) =>
-    runCollect({ ...extra, outDir, date, keys, fetch, now: NOW, configPath, rubriquesPath: RUBRIQUES_PATH, feedsPath: FEEDS_PATH, whitelistPath: WHITELIST_PATH });
+    runCollect({ sleep: async () => {}, ...extra, outDir, date, keys, fetch, now: NOW, configPath, rubriquesPath: RUBRIQUES_PATH, feedsPath: FEEDS_PATH, whitelistPath: WHITELIST_PATH });
   return { outDir, dayDir: join(outDir, DAY), run };
 }
 
@@ -55,8 +74,43 @@ const noSecret = (text: string) => {
 };
 
 describe('runCollect', () => {
-  it('collecte toutes les sources, écrit raw.json et le rapport, texte seulement pour les domaines full', async () => {
+  it('configuration du 20/12/2026 : Google News principale, GDELT et Exa, sans aucun appel à TheNewsAPI ni avertissement sur sa clé', async () => {
     const { dayDir, run } = setup();
+    const net = network();
+    const r = await run(net.fetch, { exa: KEYS.exa, webz: KEYS.webz });
+    expect(r.exitCode).toBe(0);
+    expect(net.calls.some((c) => c.url.startsWith(THENEWSAPI_BASE))).toBe(false);
+    expect(r.report.issues.some((i) => /THENEWSAPI_KEY/.test(i.message))).toBe(false);
+    expect(r.report).toMatchObject({
+      primary: 'googlenews',
+      degraded: false,
+      sources: { thenewsapi: { used: false, requests: 0 }, googlenews: { used: true, requests: 40, candidates: 1 }, gdelt: { used: true, requests: 6 }, exa: { requests: 27 }, webz: { requests: 3 } },
+      budget: { googlenews: { requests: 40, max: 40 }, gdelt: { requests: 6, max: 6 }, exa: { requests: 27, max: 54 } },
+      googlenews: { items: 11, unknownPublisher: 3, lookups: 6, resolved: 1 },
+    });
+    // Titres Google News déjà collectés par GDELT (RFI, franceinfo) : comptés, pas recherchés.
+    expect(r.report.googlenews!.matched).toBe(2);
+    const raw = RawCollectionSchema.parse(read(join(dayDir, 'raw.json')));
+    const lemonde = raw.articles.find((a) => a.origin === 'googlenews')!;
+    expect(lemonde).toMatchObject({ outlet: 'Le Monde', text: null, lang: 'fr' });
+    expect(raw.articles.filter((a) => a.origin === 'gdelt').map((a) => a.outlet)).toContain('RFI');
+    for (const a of raw.articles) if (a.text !== null) expect(canReadFull(wl, a.url), a.url).toBe(true);
+    expect(raw.articles.some((a) => a.url.includes('news.google.com'))).toBe(false);
+  });
+
+  it('GDELT limité (429) ou Google News en panne : simple avertissement pour GDELT, collecte dégradée sans la découverte principale', async () => {
+    const limited = await setup().run(network({ [GDELT_DOC]: { status: 429, body: 'Please limit requests to one every 5 seconds', type: 'text/plain' } }).fetch);
+    expect(limited.report.sources.gdelt).toMatchObject({ requests: 1, stoppedBy: 'HTTP 429' });
+    expect(limited.report.degraded).toBe(false);
+    expect(limited.report.issues).toContainEqual(expect.objectContaining({ level: 'warning', source: 'gdelt', message: expect.stringContaining('HTTP 429') }));
+    const down = await setup().run(network({ [GOOGLE_NEWS_RSS]: { status: 503 } }).fetch);
+    expect(down.exitCode).toBe(0);
+    expect(down.report.sources.googlenews.stoppedBy).toMatch(/échecs consécutifs/);
+    expect(down.report.degraded).toBe(true);
+  });
+
+  it('TheNewsAPI réactivée : collecte toutes les sources, écrit raw.json et le rapport, texte seulement pour les domaines full', async () => {
+    const { dayDir, run } = setup(TNA);
     const net = network();
     const r = await run(net.fetch);
     expect(r.exitCode).toBe(0);
@@ -71,8 +125,8 @@ describe('runCollect', () => {
       date: DAY,
       exitCode: 0,
       primary: 'thenewsapi',
-      sources: { thenewsapi: { used: true, requests: 30 }, exa: { used: true, requests: 27 }, rss: { used: true, requests: 29 }, webz: { used: true, requests: 3 } },
-      budget: { thenewsapi: { dailyCap: 90, usedBefore: 0, usedThisRun: 30, perBucket: { fr: 10, en: 9, es: 9, similar: 2 } }, exa: { requests: 27, max: 60 }, webz: { requests: 3, max: 3 } },
+      sources: { thenewsapi: { used: true, requests: 30 }, exa: { used: true, requests: 27 }, rss: { used: true, requests: FEEDS }, webz: { used: true, requests: 3 } },
+      budget: { thenewsapi: { dailyCap: 90, usedBefore: 0, usedThisRun: 30, perBucket: { fr: 10, en: 9, es: 9, similar: 2 } }, exa: { requests: 27, max: 54 }, webz: { requests: 3, max: 3 } },
     });
     expect(report.perLang.fr.light).toBe(true);
     expect(report.perLang.fr.fullTexts).toBe(raw.articles.filter((a) => a.lang === 'fr' && a.text).length);
@@ -80,14 +134,18 @@ describe('runCollect', () => {
     noSecret(readFileSync(join(dayDir, 'raw.json'), 'utf8') + readFileSync(join(dayDir, 'collect-report.json'), 'utf8'));
   });
 
-  it('sans clé : chaque source à clé est ignorée avec un avertissement, aucun appel aux API, le RSS suffit', async () => {
+  it('sans clé : chaque source à clé est ignorée avec un avertissement, aucun appel aux API à clé ; RSS et GDELT suffisent', async () => {
     const { dayDir, run } = setup();
     const net = network();
     const r = await run(net.fetch, {});
     expect(r.exitCode).toBe(0);
     expect(net.calls.some((c) => /api\.(thenewsapi|exa|webz)/.test(c.url))).toBe(false);
-    expect(r.report.issues.filter((i) => i.level === 'warning' && /absente/.test(i.message)).map((i) => i.source)).toEqual(['thenewsapi', 'exa', 'webz']);
-    expect(read(join(dayDir, 'raw.json')).articles.every((a: { origin: string }) => a.origin === 'rss')).toBe(true);
+    expect(r.report.issues.filter((i) => i.level === 'warning' && /absente/.test(i.message)).map((i) => i.source)).toEqual(['exa', 'googlenews', 'webz']);
+    expect(r.report.googlenews).toMatchObject({ lookups: 0, notLookedUp: 6 });
+    expect(new Set(read(join(dayDir, 'raw.json')).articles.map((a: { origin: string }) => a.origin))).toEqual(new Set(['rss', 'gdelt']));
+    // TheNewsAPI réactivée sans clé : avertissement comme avant.
+    const tna = await setup(TNA).run(network().fetch, {});
+    expect(tna.report.issues.filter((i) => i.level === 'warning' && /absente/.test(i.message)).map((i) => i.source)).toEqual(['thenewsapi', 'exa', 'googlenews', 'webz']);
   });
 
   it('rien de collecté : code 2, ancien raw.json supprimé, rapport réécrit', async () => {
@@ -102,7 +160,7 @@ describe('runCollect', () => {
   });
 
   it('une source en panne réseau n’arrête pas les autres et aucun secret ne fuit dans les messages', async () => {
-    const { dayDir, run } = setup();
+    const { dayDir, run } = setup(TNA);
     const leak = (url: string): Reply => ({ error: new Error(`connect ECONNREFUSED ${url}`) });
     const net = network({ [`${THENEWSAPI_BASE}/top`]: leak, [WEBZ_LITE]: leak, [EXA_SEARCH]: { error: new Error(`refus pour la clé ${KEYS.exa}`) } });
     const r = await run(net.fetch);
@@ -121,13 +179,16 @@ describe('runCollect', () => {
     const r = await run(net.fetch);
     expect(r.report.primary).toBe('exa');
     expect(net.calls.some((c) => c.url.startsWith(THENEWSAPI_BASE))).toBe(false);
-    const bodies = net.calls.filter((c) => c.url === EXA_SEARCH).map((c) => JSON.parse(c.body!));
+    const all = net.calls.filter((c) => c.url === EXA_SEARCH).map((c) => JSON.parse(c.body!));
+    // Les recherches d'un titre Google News chez son éditeur (un seul domaine) s'ajoutent, à part.
+    const bodies = all.filter((b) => b.includeDomains?.length !== 1);
+    expect(all.length - bodies.length).toBe(6);
     expect(bodies).toHaveLength(54);
     expect(bodies.filter((b) => b.includeDomains === undefined).every((b) => (b.contents as { text: unknown }).text === false)).toBe(true);
   });
 
   it('le plafond de 90 requêtes TheNewsAPI vaut pour la journée : une relance reprend le compte', async () => {
-    const { outDir, run } = setup();
+    const { outDir, run } = setup(TNA);
     await run(network().fetch);
     expect(read(join(outDir, 'thenewsapi-usage.json'))).toEqual({ day: '2026-11-06', used: 30 });
     writeFileSync(join(outDir, 'thenewsapi-usage.json'), JSON.stringify({ day: '2026-11-06', used: 90 }));
@@ -138,7 +199,7 @@ describe('runCollect', () => {
   });
 
   it('chaque requête TheNewsAPI est inscrite au registre aussitôt, même si le passage est interrompu avant l’écriture finale', async () => {
-    const { outDir, run } = setup();
+    const { outDir, run } = setup(TNA);
     const ledger = join(outDir, 'thenewsapi-usage.json');
     writeFileSync(ledger, JSON.stringify({ day: '2026-11-06', used: 10 }));
     const seen: number[] = [];
@@ -157,7 +218,7 @@ describe('runCollect', () => {
   });
 
   it('un registre illisible d’un jour antérieur repart de zéro : avertissement dans collect-report.json, registre réécrit', async () => {
-    const { outDir, dayDir, run } = setup();
+    const { outDir, dayDir, run } = setup(TNA);
     const ledger = join(outDir, 'thenewsapi-usage.json');
     writeFileSync(ledger, '{tronqué');
     const old = new Date('2026-11-01T00:00:00Z');
@@ -172,7 +233,7 @@ describe('runCollect', () => {
   });
 
   it('un registre impossible à écrire refuse la requête TheNewsAPI sans arrêter les autres sources', async () => {
-    const { outDir, dayDir, run } = setup();
+    const { outDir, dayDir, run } = setup(TNA);
     mkdirSync(join(outDir, 'thenewsapi-usage.json.tmp'));
     const net = network();
     const r = await run(net.fetch);
@@ -187,7 +248,7 @@ describe('runCollect', () => {
   });
 
   it('le registre ne recule jamais : un compte porté à 80 pendant le passage reste au moins à 80', async () => {
-    const { outDir, run } = setup();
+    const { outDir, run } = setup(TNA);
     const ledger = join(outDir, 'thenewsapi-usage.json');
     const base = network();
     const fetch: HttpFetch = async (url, init) => {
@@ -248,13 +309,13 @@ describe('runCollect', () => {
   });
 
   it('clé refusée (401) : erreur et rapport dégradé, code 0 si des articles sont collectés', async () => {
-    const { run } = setup();
+    const { run } = setup(TNA);
     const r = await run(network({ [`${THENEWSAPI_BASE}/top`]: { status: 401, json: {} } }).fetch);
     expect(r.exitCode).toBe(0);
     expect(r.report.degraded).toBe(true);
     expect(r.report.sources.thenewsapi.stoppedBy).toBe('HTTP 401');
     expect(r.report.issues.some((i) => i.level === 'error' && i.source === 'thenewsapi' && /HTTP 401/.test(i.message))).toBe(true);
-    expect((await setup().run(network().fetch)).report.degraded).toBe(false);
+    expect((await setup(TNA).run(network().fetch)).report.degraded).toBe(false);
   });
 
   it('Webz refuse le jeton (401, 20/11/2026) : le rapport nomme la clé à corriger, en première erreur', async () => {
@@ -265,12 +326,12 @@ describe('runCollect', () => {
     expect(r.report.sources.webz.stoppedBy).toBe('HTTP 401');
     const errors = r.report.issues.filter((i) => i.level === 'error');
     expect(errors[0]).toEqual({ level: 'error', source: 'webz', message: 'WEBZ_TOKEN refusée par Webz (HTTP 401) : clé invalide, expirée ou mal copiée, à corriger dans Vault' });
-    const quota = await setup().run(network({ [`${THENEWSAPI_BASE}/top`]: { status: 402, json: {} } }).fetch);
+    const quota = await setup(TNA).run(network({ [`${THENEWSAPI_BASE}/top`]: { status: 402, json: {} } }).fetch);
     expect(quota.report.issues.find((i) => i.level === 'error')?.message).toBe('THENEWSAPI_KEY : quota épuisé chez TheNewsAPI (HTTP 402)');
   });
 
   it('échéance globale : les appels restants s’arrêtent et le rapport le dit', async () => {
-    const { run } = setup();
+    const { run } = setup(TNA);
     const net = network({ [`${THENEWSAPI_BASE}/top`]: { hang: true } });
     const t0 = Date.now();
     const r = await run(net.fetch, KEYS, DAY, { deadlineMs: 50 });
@@ -311,7 +372,7 @@ describe('runCollect', () => {
   });
 
   it('un registre illisible du jour (quota réputé épuisé) rend le rapport dégradé', async () => {
-    const { outDir, run } = setup();
+    const { outDir, run } = setup(TNA);
     writeFileSync(join(outDir, 'thenewsapi-usage.json'), '{tronqué');
     const r = await run(network().fetch);
     expect(r.exitCode).toBe(0);
@@ -329,7 +390,7 @@ describe('runCollect', () => {
   });
 
   it('rapport dégradé : une source coupée (429), le réseau en panne, ou aucune clé', async () => {
-    const limited = await setup().run(network({ [`${THENEWSAPI_BASE}/top`]: { status: 429, json: {} } }).fetch);
+    const limited = await setup(TNA).run(network({ [`${THENEWSAPI_BASE}/top`]: { status: 429, json: {} } }).fetch);
     expect(limited.report.sources.thenewsapi.stoppedBy).toBe('HTTP 429');
     expect(limited.report.degraded).toBe(true);
     const down = await setup().run((async () => {
@@ -341,10 +402,11 @@ describe('runCollect', () => {
     expect(noKeys.exitCode).toBe(0);
     expect(noKeys.report.degraded).toBe(true);
     expect((await setup().run(network().fetch)).report.degraded).toBe(false);
+    expect((await setup(TNA).run(network().fetch)).report.degraded).toBe(false);
   });
 
   it('rapport dégradé : la découverte principale ne donne aucun candidat', async () => {
-    const r = await setup().run(network({ [`${THENEWSAPI_BASE}/top`]: { json: { data: [] } } }).fetch);
+    const r = await setup(TNA).run(network({ [`${THENEWSAPI_BASE}/top`]: { json: { data: [] } } }).fetch);
     expect(r.exitCode).toBe(0);
     expect(r.report.sources.thenewsapi.candidates).toBe(0);
     expect(r.report.degraded).toBe(true);

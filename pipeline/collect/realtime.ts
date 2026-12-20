@@ -113,7 +113,7 @@ export async function checkRealtime(opts: {
 }
 
 /** Lignes affichées par `npm run check:thenewsapi`, avec la consigne pour `collect.json`. */
-export function describeRealtime(r: RealtimeReport, currentPrimary: 'thenewsapi' | 'exa'): string[] {
+export function describeRealtime(r: RealtimeReport, currentPrimary: string): string[] {
   const lines = LANGS.map((lang) => {
     const f = r.perLang[lang];
     if (f.error !== null) return `${lang.toUpperCase()} : erreur, ${f.error}`;
@@ -122,10 +122,11 @@ export function describeRealtime(r: RealtimeReport, currentPrimary: 'thenewsapi'
   });
   if (r.verdict === 'thenewsapi') {
     lines.push(`Verdict : TheNewsAPI est en temps réel (au plus ${r.maxAgeMinutes} min dans les trois langues).`);
-    if (currentPrimary !== 'thenewsapi') lines.push('À faire : remettre "primary": "thenewsapi" dans pipeline/config/collect.json.');
+    if (currentPrimary === 'exa') lines.push('À faire : remettre "primary": "thenewsapi" dans pipeline/config/collect.json.');
+    else if (currentPrimary !== 'thenewsapi') lines.push('Pour la réactiver : "enabled": true dans la section thenewsapi, puis "primary": "thenewsapi", dans pipeline/config/collect.json.');
   } else if (r.verdict === 'exa') {
     lines.push(`Verdict : TheNewsAPI n'est pas en temps réel (plus de ${r.maxAgeMinutes} min ou aucun article) : Exa doit devenir la découverte principale (spec §16).`);
-    if (currentPrimary !== 'exa') lines.push('À faire : passer "primary": "exa" dans pipeline/config/collect.json.');
+    if (currentPrimary === 'thenewsapi') lines.push('À faire : passer "primary": "exa" dans pipeline/config/collect.json.');
   } else {
     lines.push('Verdict : vérification impossible, configuration inchangée. Relance plus tard.');
   }

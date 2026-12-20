@@ -34,6 +34,10 @@ try {
     const l = report.perLang[lang];
     console.log(`${lang.toUpperCase()} : ${l.articles} articles, ${l.fullTexts} textes lus${l.light ? ' (édition allégée)' : ''}`);
   }
+  const g = report.googlenews;
+  if (g) console.log(`Google News : ${g.items} titres, ${g.matched} déjà collectés, ${g.lookups} recherchés chez l’éditeur, ${g.resolved} retrouvés`);
+  const gd = report.sources.gdelt;
+  if (gd.used) console.log(`GDELT : ${gd.requests} requête(s), ${gd.candidates} article(s)${gd.stoppedBy ? ` (coupée : ${gd.stoppedBy})` : ''}`);
   if (!reportWritten) console.error('brief:collect : collect-report.json n’a pas pu être écrit (voir les erreurs ci-dessus).');
   console.log(exitCode === 0 ? `raw.json : ${report.articles} articles, ${report.groups} groupes` : 'Erreur : aucun article collecté.');
   process.exit(exitCode);

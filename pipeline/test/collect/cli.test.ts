@@ -28,7 +28,11 @@ describe('CLI brief:collect', () => {
     const r = runCli('pipeline/collect/cli.ts', ['--out', 'sortie'], {}, { preload: PRELOAD });
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/raw\.json : \d+ articles/);
-    expect(r.stdout).toContain('THENEWSAPI_KEY absente');
+    // TheNewsAPI est désactivée (20/12/2026) : sa clé n'est plus demandée.
+    expect(r.stdout).not.toContain('THENEWSAPI_KEY');
+    expect(r.stdout).toContain('EXA_API_KEY absente');
+    expect(r.stdout).toMatch(/^Google News : \d+ titres, \d+ déjà collectés, 0 recherchés chez l’éditeur, 0 retrouvés$/m);
+    expect(r.stdout).toMatch(/^GDELT : 1 requête\(s\), 0 article\(s\) \(coupée : HTTP 404\)$/m);
     expect(r.stdout).not.toMatch(/rss rss/);
     expect(r.stdout).toMatch(/\[warning\] rss https:\/\//);
     const days = readdirSync(join(r.cwd, 'sortie'));
@@ -39,11 +43,11 @@ describe('CLI brief:collect', () => {
 
   it('une variable secrète définie mais vide laisse .env la remplir', () => {
     const log = join(mkdtempSync(join(tmpdir(), 'fakelog-')), 'urls.txt');
-    const r = runCli('pipeline/collect/cli.ts', ['--out', 'sortie'], { THENEWSAPI_KEY: '', FAKE_FETCH_LOG: log }, { preload: PRELOAD, files: { '.env': 'THENEWSAPI_KEY=tna-depuis-dotenv\n' } });
+    const r = runCli('pipeline/collect/cli.ts', ['--out', 'sortie'], { WEBZ_TOKEN: '', FAKE_FETCH_LOG: log }, { preload: PRELOAD, files: { '.env': 'WEBZ_TOKEN=webz-depuis-dotenv\n' } });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(readFileSync(log, 'utf8')).toContain('api_token=tna-depuis-dotenv');
-    expect(r.stdout).not.toContain('THENEWSAPI_KEY absente');
-    expect(r.stdout + r.stderr).not.toContain('tna-depuis-dotenv');
+    expect(readFileSync(log, 'utf8')).toContain('token=webz-depuis-dotenv');
+    expect(r.stdout).not.toContain('WEBZ_TOKEN absente');
+    expect(r.stdout + r.stderr).not.toContain('webz-depuis-dotenv');
   }, 30_000);
 
   it('un dossier de sortie impossible à créer : seulement l’erreur, sans lignes d’édition ni message de rapport', () => {

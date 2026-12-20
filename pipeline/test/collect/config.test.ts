@@ -13,11 +13,60 @@ import { repoPath, WHITELIST_PATH } from '../helpers';
 const CONFIG_PATH = repoPath('pipeline/config/collect.json');
 
 describe('collect.json', () => {
-  it('se charge et respecte le budget de la spec §4.1 (FR 25, EN 20, ES 20, similar 25, total 90)', () => {
+  it('se charge et garde le budget de la spec §4.1 (FR 25, EN 20, ES 20, similar 25, total 90) pour TheNewsAPI, désactivée', () => {
     const c = loadCollectConfig(CONFIG_PATH);
-    expect(c.primary).toBe('thenewsapi');
     expect(c.lightThreshold).toBe(15);
+    expect(c.thenewsapi.enabled).toBe(false);
     expect(c.thenewsapi.budget).toEqual({ total: 90, fr: 25, en: 20, es: 20, similar: 25 });
+  });
+
+  it('20/12/2026 : TheNewsAPI arrêtée (quota épuisé chaque matin), Google News sans clé en découverte principale, GDELT activé', () => {
+    const c = loadCollectConfig(CONFIG_PATH);
+    expect(c.primary).toBe('googlenews');
+    expect(c.googlenews.enabled).toBe(true);
+    expect(c.gdelt.enabled).toBe(true);
+  });
+
+  it('la découverte principale doit être une source activée', () => {
+    const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    expect(CollectConfigSchema.safeParse({ ...raw, primary: 'thenewsapi' }).success).toBe(false);
+    expect(CollectConfigSchema.safeParse({ ...raw, primary: 'thenewsapi', thenewsapi: { ...raw.thenewsapi, enabled: true } }).success).toBe(true);
+    expect(CollectConfigSchema.safeParse({ ...raw, googlenews: { ...raw.googlenews, enabled: false } }).success).toBe(false);
+    expect(CollectConfigSchema.safeParse({ ...raw, primary: 'exa' }).success).toBe(true);
+  });
+
+  it('bornes des sources sans clé : GDELT une requête toutes les 5 s au moins, au plus 12 ; Google News au plus 60 flux et 40 recherches Exa', () => {
+    const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    const c = loadCollectConfig(CONFIG_PATH);
+    expect(c.gdelt.minIntervalMs).toBeGreaterThanOrEqual(5000);
+    const gdelt = (patch: object) => CollectConfigSchema.safeParse({ ...raw, gdelt: { ...raw.gdelt, ...patch } }).success;
+    expect(gdelt({ minIntervalMs: 1000 })).toBe(false);
+    expect(gdelt({ maxRequests: 13 })).toBe(false);
+    expect(gdelt({ maxRecords: 251 })).toBe(false);
+    const gn = (patch: object) => CollectConfigSchema.safeParse({ ...raw, googlenews: { ...raw.googlenews, ...patch } }).success;
+    expect(gn({ maxRequests: 61 })).toBe(false);
+    expect(gn({ concurrency: 5 })).toBe(false);
+    expect(gn({ lookups: { ...raw.googlenews.lookups, max: 41 } })).toBe(false);
+    // Chaque langue a au moins une édition Google News et une requête GDELT.
+    for (const l of ['fr', 'en', 'es'] as const) {
+      expect(c.googlenews.editions[l].length, l).toBeGreaterThan(0);
+      expect(c.gdelt.queries[l].length, l).toBeGreaterThan(0);
+    }
+    expect(c.googlenews.editions.en.map((e) => e.gl)).toEqual(['US', 'GB']);
+  });
+
+  it('GDELT : chaque requête filtre la langue et le pays de son édition (R2) ; Exa garde sa part du crédit mensuel', () => {
+    const c = loadCollectConfig(CONFIG_PATH);
+    const lang = { fr: 'french', en: 'english', es: 'spanish' } as const;
+    for (const l of ['fr', 'en', 'es'] as const) {
+      for (const q of c.gdelt.queries[l]) {
+        expect(q, l).toContain(`sourcelang:${lang[l]}`);
+        expect(q, l).toMatch(/sourcecountry:\w+/);
+      }
+    }
+    for (const q of c.gdelt.queries.es) expect(q).toContain('sourcecountry:spain');
+    // Spec : Exa dans les 10 $ offerts par mois (~2 500 recherches) : au plus ~80 par jour, recherches de Google News comprises.
+    expect(c.exa.maxRequests + c.googlenews.lookups.max).toBeLessThanOrEqual(80);
   });
 
   it('refuse un total au-delà de 90, des postes qui dépassent le total et une clé inconnue', () => {
@@ -29,6 +78,7 @@ describe('collect.json', () => {
     sum.thenewsapi.budget.similar = 40;
     expect(CollectConfigSchema.safeParse(sum).success).toBe(false);
     expect(CollectConfigSchema.safeParse({ ...raw, primery: 'exa' }).success).toBe(false);
+    expect(CollectConfigSchema.safeParse({ ...raw, primary: 'firecrawl' }).success).toBe(false);
   });
 
   it('R1 : Exa ne demande le texte que sur des domaines au statut full', () => {

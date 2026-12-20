@@ -14,9 +14,9 @@ try {
   loadEnv(['THENEWSAPI_KEY']);
   const { values } = parseArgs({ options: { out: { type: 'string', default: 'out' } } });
   const outDir = values.out!;
-  const { primary } = loadCollectConfig(fileURLToPath(new URL('../config/collect.json', import.meta.url)));
+  const { primary, thenewsapi } = loadCollectConfig(fileURLToPath(new URL('../config/collect.json', import.meta.url)));
   const token = process.env.THENEWSAPI_KEY?.trim();
-  console.log(`check:thenewsapi (découverte principale actuelle : ${primary})`);
+  console.log(`check:thenewsapi (facultatif ; découverte principale actuelle : ${primary} ; TheNewsAPI ${thenewsapi.enabled ? 'activée' : 'désactivée'})`);
   if (!token) {
     console.log('THENEWSAPI_KEY absente (environnement ou .env) : vérification impossible.');
     process.exit(2);

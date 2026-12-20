@@ -5,7 +5,7 @@ import { repoPath } from './helpers';
 /**
  * Module de préchargement des tests de CLI : remplace `fetch` par un faux réseau (aucun appel réel).
  * Le flux RSS Euronews est daté d'il y a une heure, pour rester dans la fenêtre de collecte ; les autres URL
- * répondent 404 ou, pour TheNewsAPI, une liste vide. Chaque URL appelée est ajoutée au fichier `FAKE_FETCH_LOG`.
+ * répondent 404 (Google News et GDELT compris : GDELT s'arrête à la première réponse) ou, pour TheNewsAPI, une liste vide. Chaque URL appelée est ajoutée au fichier `FAKE_FETCH_LOG`.
  */
 const stamp = new Date(Date.now() - 3_600_000).toUTCString();
 const rss = readFileSync(repoPath('fixtures/api/rss-euronews-fr.xml'), 'utf8').replace(/<pubDate>[^<]*<\/pubDate>/g, `<pubDate>${stamp}</pubDate>`);

@@ -11,6 +11,8 @@ import { dedupe } from './dedupe';
 import { dropWrongLanguage } from './language';
 import { applyEditionPerimeter } from './perimeter';
 import { collectExa } from './exa';
+import { collectGdelt } from './gdelt';
+import { collectGoogleNewsItems, resolveGoogleNews, type GoogleNewsItem, type GoogleNewsStats } from './googlenews';
 import { fillFullTexts, type FullTextStats } from './fulltext';
 import { messageOf, type HttpFetch } from './http';
 import { redactText, stripSecrets } from '../lib/redact';
@@ -36,6 +38,8 @@ export type RunCollectOptions = {
   now?: Date;
   /** Échéance globale de la collecte, en ms (20 min par défaut) : au-delà, tout appel restant est interrompu. */
   deadlineMs?: number;
+  /** Attente entre deux requêtes GDELT (`setTimeout` par défaut) ; remplaçable dans les tests. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type CollectIssue = { level: 'error' | 'warning'; source?: SourceName; message: string };
@@ -50,6 +54,8 @@ export type CollectReport = {
    * Vrai si la collecte est moins complète que prévu : une source a été coupée (`stoppedBy` : clé refusée, quota,
    * 429, délai, échecs répétés), une exception inattendue, l'échéance globale dépassée, le registre d'usage
    * illisible ou impossible à écrire, la clé de la découverte principale absente ou cette source sans aucun candidat.
+   * Exception : une source d'appoint sans clé (GDELT, ou Google News quand elle n'est pas la découverte principale)
+   * coupée n'est qu'un avertissement : sa limite de débit vaut pour l'adresse de sortie, partagée, et ne dit rien de la collecte.
    * La routine continue, mais le signale dans sa notification finale. */
   degraded: boolean;
   primary: CollectConfig['primary'] | null;
@@ -61,7 +67,11 @@ export type CollectReport = {
     thenewsapi: { dailyCap: number; usedBefore: number; usedThisRun: number; perBucket: Record<BudgetBucket, number> | null };
     exa: { requests: number; max: number | null };
     webz: { requests: number; max: number | null };
+    googlenews: { requests: number; max: number | null };
+    gdelt: { requests: number; max: number | null };
   };
+  /** Titres Google News : lus, déjà collectés, recherchés chez l'éditeur (Exa) et retrouvés ; null si la source n'a pas tourné. */
+  googlenews: GoogleNewsStats | null;
   fulltext: Omit<FullTextStats, 'errors'> | null;
   /** Textes renvoyés par une API pour un domaine qui n'est pas `full`, écartés (R1). */
   discardedTexts: number;
@@ -77,8 +87,9 @@ export type RunCollectResult = {
   started: boolean;
 };
 
-const SOURCES: SourceName[] = ['thenewsapi', 'exa', 'rss', 'webz'];
+const SOURCES: SourceName[] = ['thenewsapi', 'exa', 'rss', 'googlenews', 'gdelt', 'webz'];
 const KEY_NAMES: Record<keyof CollectKeys, string> = { thenewsapi: 'THENEWSAPI_KEY', exa: 'EXA_API_KEY', webz: 'WEBZ_TOKEN' };
+const hasKey = (name: SourceName): name is keyof CollectKeys => Object.hasOwn(KEY_NAMES, name);
 const SOURCE_LABELS: Record<keyof CollectKeys, string> = { thenewsapi: 'TheNewsAPI', exa: 'Exa', webz: 'Webz' };
 
 function emptyReport(date: string, now: Date): CollectReport {
@@ -96,7 +107,10 @@ function emptyReport(date: string, now: Date): CollectReport {
       thenewsapi: { dailyCap: THENEWSAPI_DAILY_CAP, usedBefore: 0, usedThisRun: 0, perBucket: null },
       exa: { requests: 0, max: null },
       webz: { requests: 0, max: null },
+      googlenews: { requests: 0, max: null },
+      gdelt: { requests: 0, max: null },
     },
+    googlenews: null,
     fulltext: null,
     discardedTexts: 0,
     issues: [],
@@ -195,6 +209,7 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
         rubriques: loadRubriques(opts.rubriquesPath),
         now,
         windowStart: new Date(now.getTime() - config.windowHours * 3_600_000),
+        ...(opts.sleep ? { sleep: opts.sleep } : {}),
       };
       feeds = loadFeeds(opts.feedsPath);
     } catch (e) {
@@ -206,17 +221,21 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
     minChars = config.fulltext.minChars;
     report.budget.exa.max = config.exa.maxRequests;
     report.budget.webz.max = config.webz.maxRequests;
+    if (config.googlenews.enabled) report.budget.googlenews.max = config.googlenews.maxRequests;
+    if (config.gdelt.enabled) report.budget.gdelt.max = config.gdelt.maxRequests;
+    /** Source d'appoint sans clé : sa coupure n'est qu'un avertissement (voir `degraded`). */
+    const auxiliary = (name: SourceName) => (name === 'gdelt' || name === 'googlenews') && name !== config.primary;
 
     const runs: Partial<Record<SourceName, SourceRun>> = {};
     const record = (name: SourceName, run: SourceRun) => {
       runs[name] = run;
-      if (run.stoppedBy !== null) report.degraded = true;
+      if (run.stoppedBy !== null && !auxiliary(name)) report.degraded = true;
       report.sources[name] = { used: true, requests: run.requests, candidates: run.candidates.length, stoppedBy: run.stoppedBy, errors: run.errors.map(clean) };
       report.discardedTexts += run.discardedTexts;
-      const authCut = run.stoppedBy !== null && /^HTTP (401|402|403)$/.test(run.stoppedBy);
+      const authCut = run.stoppedBy !== null && /^HTTP (401|402|403)$/.test(run.stoppedBy) && hasKey(name);
       if (authCut) report.degraded = true;
       // Clé refusée ou quota épuisé : d'abord un message qui nomme la clé à corriger (repris par la notification finale).
-      if (authCut && name !== 'rss') {
+      if (authCut && hasKey(name)) {
         const status = run.stoppedBy!.slice(5);
         const key = KEY_NAMES[name];
         issue('error', status === '402' ? `${key} : quota épuisé chez ${SOURCE_LABELS[name]} (HTTP 402)` : `${key} refusée par ${SOURCE_LABELS[name]} (HTTP ${status}) : clé invalide, expirée ou mal copiée, à corriger dans Vault`, name);
@@ -225,20 +244,32 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
       for (const m of run.errors) issue(authCut && m.endsWith('source coupée') ? 'error' : 'warning', m, name);
       if (run.undated > 0) issue('warning', `${run.undated} article(s) sans date écarté(s)`, name);
     };
+    /** Exception inattendue d'une source : consignée sans arrêter les autres. */
+    const failed = (name: SourceName, e: unknown) => {
+      report.sources[name].used = true;
+      if (!auxiliary(name)) report.degraded = true;
+      issue(auxiliary(name) ? 'warning' : 'error', `${name} : erreur inattendue : ${messageOf(e)}`, name);
+    };
     /** Lance une source ; une exception inattendue est consignée sans arrêter les autres. */
     const guarded = async (name: SourceName, fn: () => Promise<SourceRun>) => {
       try {
         record(name, await fn());
       } catch (e) {
-        report.sources[name].used = true;
-        report.degraded = true;
-        issue('error', `${name} : erreur inattendue : ${messageOf(e)}`, name);
+        failed(name, e);
+      }
+    };
+    /** Lance une source sans consigner son bilan : les sources lancées ensemble sont consignées ensuite, dans un ordre fixe. */
+    const settle = async (fn: () => Promise<SourceRun>): Promise<{ run: SourceRun } | { error: unknown }> => {
+      try {
+        return { run: await fn() };
+      } catch (e) {
+        return { error: e };
       }
     };
     const missing = (k: keyof CollectKeys, what: string) => issue('warning', `${KEY_NAMES[k]} absente : ${what}`, k);
 
-    // 1. Découverte principale (§16 : TheNewsAPI, ou Exa en recherche ouverte).
-    if (config.primary === 'thenewsapi') {
+    // 1. TheNewsAPI, seulement si elle est activée (arrêtée le 20/12/2026 : quota épuisé chaque matin).
+    if (config.thenewsapi.enabled) {
       const token = opts.keys.thenewsapi;
       if (token) {
         const ledgerPath = join(opts.outDir, 'thenewsapi-usage.json');
@@ -283,15 +314,51 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
       } else missing('thenewsapi', 'TheNewsAPI ignorée');
     }
 
-    // 2. Exa : domaines full avec texte ; recherche ouverte en plus si Exa est la découverte principale.
-    if (opts.keys.exa) {
-      const key = opts.keys.exa;
-      await guarded('exa', () => collectExa(ctx, key, { broad: config.primary === 'exa' }));
-      report.budget.exa.requests = runs.exa?.requests ?? 0;
-    } else missing('exa', config.primary === 'exa' ? 'découverte principale (Exa) indisponible' : 'Exa ignorée');
+    // 2. En même temps : Exa (domaines full avec texte ; recherche ouverte en plus si Exa est la découverte principale),
+    //    flux RSS des domaines full et feed, GDELT et les flux Google News (sans clé). Bilans consignés ensuite, dans cet ordre.
+    if (!opts.keys.exa) missing('exa', config.primary === 'exa' ? 'découverte principale (Exa) indisponible' : 'Exa ignorée');
+    let gnItems: GoogleNewsItem[] = [];
+    const exaKey = opts.keys.exa;
+    const parallel: [SourceName, Promise<{ run: SourceRun } | { error: unknown }>][] = [
+      ...(exaKey ? [['exa', settle(() => collectExa(ctx, exaKey, { broad: config.primary === 'exa' }))] as [SourceName, ReturnType<typeof settle>]] : []),
+      ['rss', settle(() => collectRss(ctx, feeds))],
+      ...(config.gdelt.enabled ? [['gdelt', settle(() => collectGdelt(ctx))] as [SourceName, ReturnType<typeof settle>]] : []),
+      ...(config.googlenews.enabled
+        ? [
+            [
+              'googlenews',
+              settle(async () => {
+                const r = await collectGoogleNewsItems(ctx);
+                gnItems = r.items;
+                return r.run;
+              }),
+            ] as [SourceName, ReturnType<typeof settle>],
+          ]
+        : []),
+    ];
+    const settled = await Promise.all(parallel.map(async ([name, p]) => [name, await p] as const));
+    let gnRun: SourceRun | null = null;
+    for (const [name, r] of settled) {
+      if ('error' in r) failed(name, r.error);
+      else if (name === 'googlenews') gnRun = r.run;
+      else record(name, r.run);
+    }
+    report.budget.exa.requests = runs.exa?.requests ?? 0;
+    report.budget.gdelt.requests = runs.gdelt?.requests ?? 0;
 
-    // 3. Flux RSS des domaines full et feed.
-    await guarded('rss', () => collectRss(ctx, feeds));
+    // 3. Google News : titres déjà collectés comptés, les autres recherchés chez leur éditeur (Exa), puis bilan.
+    if (gnRun) {
+      const run = gnRun;
+      const pool = SOURCES.flatMap((s) => runs[s]?.candidates ?? []);
+      await guarded('googlenews', async () => {
+        report.googlenews = await resolveGoogleNews(ctx, gnItems, pool, exaKey, run);
+        return run;
+      });
+      report.budget.googlenews.requests = run.requests;
+      const g = report.googlenews;
+      if (g && g.notLookedUp > 0 && !exaKey) issue('warning', `${g.notLookedUp} titre(s) de médias de la liste blanche non recherchés chez l’éditeur : EXA_API_KEY absente`, 'googlenews');
+      if (g?.lookupsStoppedBy) issue('warning', `recherches chez l’éditeur arrêtées (${g.lookupsStoppedBy}) : ${g.notLookedUp} titre(s) non recherché(s)`, 'googlenews');
+    }
 
     // 4. Webz en secours, pour les langues où la découverte principale est sous le seuil.
     const primaryRun = runs[config.primary];

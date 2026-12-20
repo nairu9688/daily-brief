@@ -1,22 +1,63 @@
 {
-  "note": "Réglages de brief:collect. primary : découverte principale (thenewsapi, ou exa si npm run check:thenewsapi montre que TheNewsAPI n'est pas en temps réel, spec §16).",
-  "primary": "thenewsapi",
+  "note": "Réglages de brief:collect. primary : découverte principale (googlenews, gdelt, exa ou thenewsapi ; elle doit être activée). 20/12/2026 (docs/superpowers/plans/2026-12-20-sources.md) : TheNewsAPI arrêtée (HTTP 402, quota épuisé chaque matin) ; enabled: false, aucune requête, THENEWSAPI_KEY facultative ; pour la réactiver : thenewsapi.enabled true puis primary thenewsapi (npm run check:thenewsapi d'abord). Google News RSS (sans clé) devient la découverte principale : flux à la une et recherches par rubrique (mots-clés de rubriques.json) ; ses liens sont opaques, un titre est rapproché d'un article déjà collecté ou recherché chez son éditeur (liste blanche) par Exa, lookups.max recherches au plus. GDELT DOC 2.0 (sans clé) : une requête toutes les minIntervalMs (5 s au moins), arrêt au premier refus. Firecrawl : écarté, ne pas l'ajouter.",
+  "primary": "googlenews",
   "windowHours": 24,
   "lightThreshold": 15,
   "thenewsapi": {
+    "enabled": false,
     "limit": 3,
     "timeoutMs": 10000,
-    "locales": { "fr": "fr", "en": "us,gb", "es": "es" },
-    "budget": { "total": 90, "fr": 25, "en": 20, "es": 20, "similar": 25 }
+    "locales": {
+      "fr": "fr",
+      "en": "us,gb",
+      "es": "es"
+    },
+    "budget": {
+      "total": 90,
+      "fr": 25,
+      "en": 20,
+      "es": 20,
+      "similar": 25
+    }
   },
   "exa": {
     "timeoutMs": 15000,
     "numResults": 10,
-    "maxRequests": 60,
+    "maxRequests": 54,
     "fullDomains": {
-      "fr": ["fr.euronews.com", "sudradio.fr", "franceinfo.fr", "20minutes.fr", "huffingtonpost.fr", "france24.com", "rfi.fr", "publicsenat.fr", "tf1info.fr"],
-      "en": ["www.euronews.com", "aljazeera.com", "cbsnews.com", "pbs.org", "bbc.co.uk", "bbc.com", "theguardian.com", "npr.org"],
-      "es": ["eldiario.es", "elsaltodiario.com", "alicanteplaza.es", "democrata.es", "20minutos.es", "europapress.es", "elconfidencial.com", "lavanguardia.com", "newtral.es", "cadenaser.com"]
+      "fr": [
+        "fr.euronews.com",
+        "sudradio.fr",
+        "franceinfo.fr",
+        "20minutes.fr",
+        "huffingtonpost.fr",
+        "france24.com",
+        "rfi.fr",
+        "publicsenat.fr",
+        "tf1info.fr"
+      ],
+      "en": [
+        "www.euronews.com",
+        "aljazeera.com",
+        "cbsnews.com",
+        "pbs.org",
+        "bbc.co.uk",
+        "bbc.com",
+        "theguardian.com",
+        "npr.org"
+      ],
+      "es": [
+        "eldiario.es",
+        "elsaltodiario.com",
+        "alicanteplaza.es",
+        "democrata.es",
+        "20minutos.es",
+        "europapress.es",
+        "elconfidencial.com",
+        "lavanguardia.com",
+        "newtral.es",
+        "cadenaser.com"
+      ]
     }
   },
   "webz": {
@@ -29,6 +70,91 @@
       "es": "language:spanish thread.country:ES"
     }
   },
-  "rss": { "timeoutMs": 10000, "maxBytes": 4000000, "maxItemsPerFeed": 30 },
-  "fulltext": { "timeoutMs": 15000, "maxBytes": 1500000, "minChars": 400, "concurrency": 4, "maxFetches": 240, "deadlineMs": 240000 }
+  "googlenews": {
+    "enabled": true,
+    "timeoutMs": 10000,
+    "maxBytes": 2000000,
+    "maxRequests": 40,
+    "concurrency": 2,
+    "maxItemsPerFeed": 40,
+    "editions": {
+      "fr": [
+        {
+          "hl": "fr",
+          "gl": "FR",
+          "ceid": "FR:fr"
+        }
+      ],
+      "en": [
+        {
+          "hl": "en-US",
+          "gl": "US",
+          "ceid": "US:en"
+        },
+        {
+          "hl": "en-GB",
+          "gl": "GB",
+          "ceid": "GB:en"
+        }
+      ],
+      "es": [
+        {
+          "hl": "es",
+          "gl": "ES",
+          "ceid": "ES:es"
+        }
+      ]
+    },
+    "topics": {
+      "pol": null,
+      "int": null,
+      "eco": null,
+      "ent": null,
+      "dro": null,
+      "tec": null,
+      "env": null,
+      "cul": null,
+      "spo": null
+    },
+    "lookups": {
+      "max": 24,
+      "numResults": 3,
+      "minSimilarity": 0.5
+    }
+  },
+  "gdelt": {
+    "enabled": true,
+    "timeoutMs": 20000,
+    "maxBytes": 3000000,
+    "maxRequests": 6,
+    "minIntervalMs": 5500,
+    "maxRecords": 150,
+    "queries": {
+      "fr": [
+        "(gouvernement OR Assemblée OR Sénat OR Matignon OR diplomatie OR guerre OR justice OR tribunal) sourcelang:french sourcecountry:france",
+        "(inflation OR économie OR entreprise OR climat OR énergie OR \"intelligence artificielle\" OR cinéma OR football) sourcelang:french sourcecountry:france"
+      ],
+      "en": [
+        "(Congress OR \"White House\" OR election OR economy OR inflation OR court OR climate OR \"artificial intelligence\") sourcelang:english sourcecountry:unitedstates",
+        "(Parliament OR \"Downing Street\" OR election OR economy OR inflation OR court OR climate OR \"artificial intelligence\") sourcelang:english sourcecountry:unitedkingdom"
+      ],
+      "es": [
+        "(Gobierno OR Congreso OR Moncloa OR elecciones OR guerra OR tribunal OR justicia) sourcelang:spanish sourcecountry:spain",
+        "(economía OR inflación OR empresa OR clima OR energía OR \"inteligencia artificial\" OR fútbol) sourcelang:spanish sourcecountry:spain"
+      ]
+    }
+  },
+  "rss": {
+    "timeoutMs": 10000,
+    "maxBytes": 4000000,
+    "maxItemsPerFeed": 30
+  },
+  "fulltext": {
+    "timeoutMs": 15000,
+    "maxBytes": 1500000,
+    "minChars": 400,
+    "concurrency": 6,
+    "maxFetches": 420,
+    "deadlineMs": 270000
+  }
 }

@@ -59,6 +59,13 @@ describe('vérification §16 : TheNewsAPI en temps réel', () => {
     expect(describeRealtime(empty, 'exa')).not.toContain('À faire : passer "primary": "exa" dans pipeline/config/collect.json.');
   });
 
+  it('TheNewsAPI arrêtée (primary googlenews) : un verdict temps réel dit comment la réactiver, un verdict négatif ne demande rien', async () => {
+    const r = await checkRealtime({ token: TOKEN, fetch: fakeHttp({ [`${THENEWSAPI_BASE}/top`]: top({ fr: 5, en: 5, es: 5 }) }).fetch, now: NOW });
+    expect(describeRealtime(r, 'googlenews')).toContain('Pour la réactiver : "enabled": true dans la section thenewsapi, puis "primary": "thenewsapi", dans pipeline/config/collect.json.');
+    const late = await checkRealtime({ token: TOKEN, fetch: fakeHttp({ [`${THENEWSAPI_BASE}/top`]: top({ fr: 5, en: 121, es: 5 }) }).fetch, now: NOW });
+    expect(describeRealtime(late, 'googlenews').join('\n')).not.toContain('À faire');
+  });
+
   it('clé refusée : arrêt au premier appel, verdict inconnu, aucun secret', async () => {
     const { fetch, calls } = fakeHttp({ [`${THENEWSAPI_BASE}/top`]: { status: 401, json: { error: { code: 'invalid_api_token' } } } });
     const r = await checkRealtime({ token: TOKEN, fetch, now: NOW });
@@ -152,7 +159,7 @@ describe('CLI check:thenewsapi', () => {
   it('sans clé : code 2, aucun appel réseau', () => {
     const r = runCli('pipeline/collect/check-thenewsapi.ts', []);
     expect(r.status).toBe(2);
-    expect(r.stdout).toBe('check:thenewsapi (découverte principale actuelle : thenewsapi)\nTHENEWSAPI_KEY absente (environnement ou .env) : vérification impossible.\n');
+    expect(r.stdout).toBe('check:thenewsapi (facultatif ; découverte principale actuelle : googlenews ; TheNewsAPI désactivée)\nTHENEWSAPI_KEY absente (environnement ou .env) : vérification impossible.\n');
   }, 30_000);
 
   it('--out : le registre est celui de brief:collect (out/thenewsapi-usage.json) et reçoit les 3 requêtes', () => {
