@@ -137,6 +137,31 @@ describe('collectRss', () => {
     expect(run.candidates).toHaveLength(2);
   });
 
+  it('politesse : un seul flux à la fois par hôte (The Guardian a répondu 403 à des flux lus en rafale, 20/12/2026)', async () => {
+    const active = new Map<string, number>();
+    let maxPerHost = 0;
+    let maxTotal = 0;
+    const base = fakeHttp({ 'https://': { body: xml('rss-euronews-fr.xml'), type: RSS_TYPE } });
+    const fetch: typeof base.fetch = async (url, init) => {
+      const host = new URL(url).host;
+      active.set(host, (active.get(host) ?? 0) + 1);
+      maxPerHost = Math.max(maxPerHost, active.get(host)!);
+      maxTotal = Math.max(maxTotal, [...active.values()].reduce((a, b) => a + b, 0));
+      await new Promise((r) => setTimeout(r, 5));
+      active.set(host, active.get(host)! - 1);
+      return base.fetch(url, init);
+    };
+    const many: Feed[] = [
+      ...['world', 'business', 'environment', 'technology'].map((s) => ({ url: `https://www.theguardian.com/${s}/rss`, outlet: 'The Guardian', lang: 'en' as const })),
+      ...['politics', 'business'].map((s) => ({ url: `https://feeds.bbci.co.uk/news/${s}/rss.xml`, outlet: 'BBC News', lang: 'en' as const })),
+      { url: 'https://feeds.npr.org/1001/rss.xml', outlet: 'NPR', lang: 'en' },
+    ];
+    const run = await collectRss(testContext(fetch), many);
+    expect(run.requests).toBe(7);
+    expect(maxPerHost).toBe(1);
+    expect(maxTotal).toBeGreaterThan(1);
+  });
+
   it('borne le nombre d’articles par flux et ne reste pas bloqué sur un flux muet', async () => {
     const { fetch } = fakeHttp({ 'https://fr.euronews.com/rss': { body: xml('rss-euronews-fr.xml'), type: RSS_TYPE }, 'https://www.elsaltodiario.com/': { hang: true } });
     const run = await collectRss(
