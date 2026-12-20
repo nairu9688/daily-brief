@@ -4,12 +4,16 @@ import { parseEnv } from 'node:util';
 /** Variables sans lesquelles `brief:context` et `brief:publish` sortent avec le code 2. */
 export const REQUIRED_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
 /** Variables dont l'absence dégrade le brief (source, audio ou Drive coupés), sans le bloquer. */
-export const OPTIONAL_ENV = ['THENEWSAPI_KEY', 'EXA_API_KEY', 'WEBZ_TOKEN', 'GOOGLE_TTS_API_KEY', 'APPS_SCRIPT_URL', 'APPS_SCRIPT_TOKEN'] as const;
+export const OPTIONAL_ENV = ['EXA_API_KEY', 'WEBZ_TOKEN', 'GOOGLE_TTS_API_KEY', 'APPS_SCRIPT_URL', 'APPS_SCRIPT_TOKEN'] as const;
+/** Variables d'une source désactivée : leur absence n'est pas un avertissement (TheNewsAPI, arrêtée le 20/12/2026, peut être réactivée). */
+export const DORMANT_ENV: Record<string, string> = {
+  THENEWSAPI_KEY: 'facultative : TheNewsAPI est désactivée dans pipeline/config/collect.json',
+};
 /** Variables qui ne servent plus : signalées pour qu'on les retire de Vault, jamais exigées. */
 export const RETIRED_ENV: Record<string, string> = {
   PEXELS_API_KEY: 'plus utilisée (photos Wikimedia Commons, sans clé), à retirer de Vault',
 };
-const KNOWN = new Set<string>([...REQUIRED_ENV, ...OPTIONAL_ENV, 'FFMPEG_PATH']);
+const KNOWN = new Set<string>([...REQUIRED_ENV, ...OPTIONAL_ENV, ...Object.keys(DORMANT_ENV), 'FFMPEG_PATH']);
 /** Forme d'un nom de variable affichable. */
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 
@@ -44,6 +48,10 @@ export function checkEnvFile(path = '.env'): EnvCheck {
   for (const name of OPTIONAL_ENV) {
     const s = state(name);
     lines.push(`${s === 'présente' ? 'ok ' : 'avertissement'} ${name} : ${s}`);
+  }
+  for (const [name, why] of Object.entries(DORMANT_ENV)) {
+    const s = state(name);
+    lines.push(`${s === 'présente' ? 'ok ' : 'info'} ${name} : ${s} (${why})`);
   }
   const url = vars.SUPABASE_URL?.trim();
   if (url && !/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(url)) lines.push('avertissement SUPABASE_URL : forme inattendue (https://<référence>.supabase.co attendu)');

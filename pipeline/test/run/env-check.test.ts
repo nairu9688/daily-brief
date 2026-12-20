@@ -20,8 +20,17 @@ describe('checkEnvFile', () => {
     expect(r.exitCode).toBe(0);
     expect(r.lines).toContain('ok  SUPABASE_SERVICE_ROLE_KEY : présente');
     expect(r.lines).toContain('avertissement EXA_API_KEY : vide');
-    expect(r.lines).toContain('avertissement THENEWSAPI_KEY : absente');
     expect(r.lines.join('\n')).not.toMatch(/sb_secret|AIza|abcdefgh/);
+  });
+
+  it('THENEWSAPI_KEY est facultative depuis l’arrêt de TheNewsAPI (20/12/2026) : jamais exigée ni signalée en avertissement', () => {
+    const absent = checkEnvFile(envFile(`SUPABASE_URL=https://abcdefgh.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\n`));
+    expect(absent.exitCode).toBe(0);
+    expect(absent.lines).toContain('info THENEWSAPI_KEY : absente (facultative : TheNewsAPI est désactivée dans pipeline/config/collect.json)');
+    expect(absent.lines.filter((l) => l.includes('THENEWSAPI_KEY') && l.startsWith('avertissement'))).toEqual([]);
+    const kept = checkEnvFile(envFile(`SUPABASE_URL=https://abcdefgh.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\nTHENEWSAPI_KEY=tna-TEMOIN\n`));
+    expect(kept.lines).toContain('ok  THENEWSAPI_KEY : présente (facultative : TheNewsAPI est désactivée dans pipeline/config/collect.json)');
+    expect(kept.lines.join('\n')).not.toMatch(/TEMOIN|inconnue/);
   });
 
   it('PEXELS_API_KEY n’est plus attendue : signalée comme retirée, jamais comme manquante', () => {
