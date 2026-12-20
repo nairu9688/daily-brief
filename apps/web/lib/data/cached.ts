@@ -6,7 +6,7 @@ import { parisToday } from '@/lib/dates';
 import { supabaseConfig } from '@/lib/env';
 import { EDITIONS_TAG } from './cache-tags';
 import { SupabaseDataSource } from './supabase';
-import type { EditionView } from './types';
+import type { DataSource, EditionDay, EditionView } from './types';
 
 /**
  * Lecture des éditions mise en cache (cache de données de Next, partagé entre les visiteurs) : le contenu
@@ -36,4 +36,28 @@ export class CachedSupabaseDataSource extends SupabaseDataSource {
   override async latestDate(lang: Lang, onOrBefore: string): Promise<string | null> {
     return cachedLatestDate(lang, onOrBefore);
   }
+}
+
+/**
+ * API publique de Portal OS (app/api/portal/) : mêmes lectures que les pages, avec le même client sans
+ * session, gardées 10 minutes (le CDN aussi : `s-maxage=600`). Même étiquette : une écriture les purge.
+ */
+export const PORTAL_REVALIDATE_S = 600;
+
+const portalOptions = { revalidate: PORTAL_REVALIDATE_S, tags: [EDITIONS_TAG] };
+const portalEdition = unstable_cache((date: string, lang: Lang) => publicSource().edition(date, lang), ['portal-edition-v1'], portalOptions);
+const portalLatestDate = unstable_cache((lang: Lang, onOrBefore: string) => publicSource().latestDate(lang, onOrBefore), ['portal-latest-date-v1'], portalOptions);
+const portalDays = unstable_cache((from: string, to: string) => publicSource().days(from, to), ['portal-days-v1'], portalOptions);
+
+/** Lectures publiques du brief, sans session ni cookie : le contenu, jamais les runs, Threads suivis ou fichiers. */
+export type PublicDataSource = Pick<DataSource, 'kind' | 'today' | 'edition' | 'latestDate' | 'days'>;
+
+export function cachedPortalSource(): PublicDataSource {
+  return {
+    kind: 'supabase',
+    today: () => parisToday(),
+    edition: (date, lang) => portalEdition(date, lang),
+    latestDate: (lang, onOrBefore) => portalLatestDate(lang, onOrBefore),
+    days: (from, to): Promise<EditionDay[]> => portalDays(from, to),
+  };
 }
