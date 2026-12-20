@@ -85,7 +85,7 @@ describe('Google News : article retrouvé chez l’éditeur', () => {
     const run = emptyRun();
     const net = fakeHttp({});
     const stats = await resolveGoogleNews(testContext(net.fetch, undefined, NOW_DEC), await items(), [], undefined, run);
-    expect(stats).toEqual({ items: 11, matched: 0, unknownPublisher: 3, outOfPerimeter: 0, lookups: 0, resolved: 0, notLookedUp: 6, lookupsStoppedBy: null });
+    expect(stats).toEqual({ items: 11, matched: 0, unknownPublisher: 2, outOfPerimeter: 0, lookups: 0, resolved: 0, notLookedUp: 7, lookupsStoppedBy: null });
     expect(net.calls).toHaveLength(0);
     expect(run.candidates).toEqual([]);
   });
@@ -96,13 +96,13 @@ describe('Google News : article retrouvé chez l’éditeur', () => {
     const stats = await resolveGoogleNews(testContext(net.fetch, undefined, NOW_DEC), await items(), pool, KEY, emptyRun());
     expect(stats.matched).toBe(1);
     const bodies = net.calls.map((c) => JSON.parse(c.body!));
-    expect(bodies.map((b) => b.includeDomains[0])).toEqual(['franceinfo.fr', 'leparisien.fr', 'lemonde.fr', 'ouest-france.fr', 'lesechos.fr', 'rfi.fr']);
-    expect(bodies[5].query).toBe("Mobilisation du 19 décembre: pour le gouvernement, l'enjeu est de «faire oublier le fiasco du 17 octobre»");
+    expect(bodies.map((b) => b.includeDomains[0])).toEqual(['franceinfo.fr', 'leparisien.fr', 'lemonde.fr', 'ouest-france.fr', 'lesechos.fr', 'sudouest.fr', 'rfi.fr']);
+    expect(bodies[6].query).toBe("Mobilisation du 19 décembre: pour le gouvernement, l'enjeu est de «faire oublier le fiasco du 17 octobre»");
     // R1 : texte demandé pour un domaine full seulement.
     expect(bodies[0].contents).toEqual({ text: { maxCharacters: 20000 } });
     expect(bodies[1].contents).toEqual({ text: false });
     expect(net.calls[0].headers?.['x-api-key']).toBe(KEY);
-    expect(stats).toMatchObject({ lookups: 6, resolved: 0, notLookedUp: 0 });
+    expect(stats).toMatchObject({ lookups: 7, resolved: 0, notLookedUp: 0 });
   });
 
   it('garde un résultat du même média au titre voisin ; refuse un autre média ou un autre sujet ; R1 pour le texte', async () => {
@@ -118,7 +118,7 @@ describe('Google News : article retrouvé chez l’éditeur', () => {
     };
     const run = emptyRun();
     const stats = await resolveGoogleNews(testContext(fakeHttp({ [EXA_SEARCH]: exa }).fetch, undefined, NOW_DEC), await items(), [], KEY, run);
-    expect(stats).toMatchObject({ lookups: 6, resolved: 2 });
+    expect(stats).toMatchObject({ lookups: 7, resolved: 2 });
     const byUrl = Object.fromEntries(run.candidates.map((c) => [c.article.url, c.article]));
     expect(byUrl['https://franceinfo.fr/environnement/loups-abattage-eleveurs_1.html']).toMatchObject({ outlet: 'franceinfo', origin: 'googlenews', lang: 'fr', text: 'Le gouvernement a annoncé samedi...' });
     expect(byUrl['https://lemonde.fr/international/article/2026/12/19/israel-manifestants-tel-aviv_1.html']).toMatchObject({ outlet: 'Le Monde', origin: 'googlenews', text: null });
@@ -128,7 +128,7 @@ describe('Google News : article retrouvé chez l’éditeur', () => {
     const capped = fakeHttp({ [EXA_SEARCH]: { json: { results: [] } } });
     const s1 = await resolveGoogleNews(testContext(capped.fetch, (c) => (c.googlenews.lookups.max = 2), NOW_DEC), await items(), [], KEY, emptyRun());
     expect(capped.calls).toHaveLength(2);
-    expect(s1).toMatchObject({ lookups: 2, notLookedUp: 4 });
+    expect(s1).toMatchObject({ lookups: 2, notLookedUp: 5 });
     const refused = fakeHttp({ [EXA_SEARCH]: { status: 401, json: {} } });
     const run = emptyRun();
     const s2 = await resolveGoogleNews(testContext(refused.fetch, undefined, NOW_DEC), await items(), [], KEY, run);

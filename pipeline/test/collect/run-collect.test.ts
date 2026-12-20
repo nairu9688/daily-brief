@@ -86,7 +86,7 @@ describe('runCollect', () => {
       degraded: false,
       sources: { thenewsapi: { used: false, requests: 0 }, googlenews: { used: true, requests: 40, candidates: 1 }, gdelt: { used: true, requests: 6 }, exa: { requests: 27 }, webz: { requests: 3 } },
       budget: { googlenews: { requests: 40, max: 40 }, gdelt: { requests: 6, max: 6 }, exa: { requests: 27, max: 54 } },
-      googlenews: { items: 11, unknownPublisher: 3, lookups: 6, resolved: 1 },
+      googlenews: { items: 11, unknownPublisher: 2, lookups: 7, resolved: 1 },
     });
     // Titres Google News déjà collectés par GDELT (RFI, franceinfo) : comptés, pas recherchés.
     expect(r.report.googlenews!.matched).toBe(2);
@@ -141,7 +141,7 @@ describe('runCollect', () => {
     expect(r.exitCode).toBe(0);
     expect(net.calls.some((c) => /api\.(thenewsapi|exa|webz)/.test(c.url))).toBe(false);
     expect(r.report.issues.filter((i) => i.level === 'warning' && /absente/.test(i.message)).map((i) => i.source)).toEqual(['exa', 'googlenews', 'webz']);
-    expect(r.report.googlenews).toMatchObject({ lookups: 0, notLookedUp: 6 });
+    expect(r.report.googlenews).toMatchObject({ lookups: 0, notLookedUp: 7 });
     expect(new Set(read(join(dayDir, 'raw.json')).articles.map((a: { origin: string }) => a.origin))).toEqual(new Set(['rss', 'gdelt']));
     // TheNewsAPI réactivée sans clé : avertissement comme avant.
     const tna = await setup(TNA).run(network().fetch, {});
@@ -182,7 +182,7 @@ describe('runCollect', () => {
     const all = net.calls.filter((c) => c.url === EXA_SEARCH).map((c) => JSON.parse(c.body!));
     // Les recherches d'un titre Google News chez son éditeur (un seul domaine) s'ajoutent, à part.
     const bodies = all.filter((b) => b.includeDomains?.length !== 1);
-    expect(all.length - bodies.length).toBe(6);
+    expect(all.length - bodies.length).toBe(7);
     expect(bodies).toHaveLength(54);
     expect(bodies.filter((b) => b.includeDomains === undefined).every((b) => (b.contents as { text: unknown }).text === false)).toBe(true);
   });

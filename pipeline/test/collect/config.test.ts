@@ -119,6 +119,15 @@ describe('diversité des médias lisibles en entier (R3)', () => {
     }
   });
 
+  it('20/12/2026 : grands médias remontés par Google News ajoutés en meta (titre + lien, jamais de texte), au pays de leur édition', () => {
+    const wl = loadWhitelist(WHITELIST_PATH);
+    const added = { FR: ['sudouest.fr', 'lexpress.fr', 'lequipe.fr', 'challenges.fr'], GB: ['telegraph.co.uk', 'ft.com'], US: ['nytimes.com', 'wsj.com'], INT: ['reuters.com'], ES: ['as.com', 'larazon.es', 'libertaddigital.com', 'ondacero.es', 'lasexta.com', 'expansion.com'] };
+    for (const [country, domains] of Object.entries(added)) {
+      for (const d of domains) expect(lookupDomain(wl, `https://www.${d}/x`), d).toMatchObject({ status: 'meta', country });
+    }
+    for (const d of ['orange.fr', 'yahoo.com', 'okdiario.com']) expect(lookupDomain(wl, `https://www.${d}/x`), d).toBeUndefined();
+  });
+
   it('au moins 9 médias full distincts en FR et en ES (identité normalisée : franceinfo.fr et francetvinfo.fr comptent pour un)', () => {
     const wl = loadWhitelist(WHITELIST_PATH);
     const c = loadCollectConfig(CONFIG_PATH);
