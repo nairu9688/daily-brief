@@ -69,7 +69,7 @@ Corps `{ "error": "…" }`, sans détail interne :
 ## En-têtes et cache
 
 - `Access-Control-Allow-Origin: *` (aucun cookie n'est lu ni posé : rien à protéger par CORS). `OPTIONS` répond `204` (`GET, OPTIONS`), mais un `GET` simple n'en a pas besoin.
-- `Cache-Control: public, s-maxage=600` : le CDN de Vercel garde la réponse 10 minutes.
+- `Cache-Control: public, s-maxage=600` : le CDN de Vercel garde la réponse 10 minutes (il consomme `s-maxage` : le client ne reçoit que `cache-control: public`, et `x-vercel-cache` dit `HIT` ou `MISS`).
 - Côté serveur, les lectures passent par le cache de données de Next (`unstable_cache`, `revalidate` de 10 minutes, étiquette `editions`, `lib/data/cached.ts`), avec un client Supabase **sans session** (rôle `anon`, sous RLS) : la réponse est la même pour tous. Une nouvelle édition apparaît donc dans l'API en 20 minutes au plus (cache de données puis CDN), contre 2 minutes dans l'appli.
 - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` : une réponse JSON n'a rien à charger. Les en-têtes fixes de `next.config.ts` (`nosniff`, `X-Frame-Options`…) s'appliquent aussi.
 
@@ -86,6 +86,8 @@ Chaque champ de la réponse est recopié un à un (`lib/portal.ts`) : un champ a
 ## Proxy et CSP
 
 `proxy.ts` ne tourne pas sur `/api/portal/…` (exclu de son `matcher`, test dans `test/app/proxy.test.ts`) : pas de rafraîchissement de session, donc jamais de `Set-Cookie`, qui empêcherait le CDN de garder la réponse, et pas de cookie `ed`. Sans le proxy, la route reste publique (seule `/sante` demande une session, `lib/access.ts`). La CSP à nonce des pages ne concerne que les documents HTML de l'appli ; elle ne limite pas les appels que Portal OS fait depuis sa propre origine, que seul CORS régit.
+
+Vérifié sur la préversion Vercel du 20/12/2026, avec les vraies données : édition FR du 19/12 (11 sujets, ≈ 25 Ko), 5 jours avec `limit=5`.
 
 ## Essai local
 

@@ -123,5 +123,5 @@ Ces points ne peuvent pas être vérifiés hors ligne. Ils sont à cocher au pre
 - [ ] **Grand écran.** iPad couché et ordinateur : barre latérale, trois colonnes, pas de barre d'onglets ; iPad debout : colonne du téléphone.
 - [ ] **Marchés.** Le bloc s'affiche avec des cours du jour depuis Vercel (Yahoo peut refuser les IP de centres de données : sinon, le bloc reste masqué et un avertissement « marchés indisponibles » apparaît dans les journaux).
 - [ ] **Cache.** Une édition publiée apparaît en deux minutes au plus ; cocher un mot du Vocab est visible aussitôt après rechargement.
-- [ ] **API de Portal OS.** `curl -i <SITE_URL>/api/portal/edition` renvoie la dernière édition FR avec `access-control-allow-origin: *` et `cache-control: public, s-maxage=600`, sans `set-cookie` ; un second appel montre `x-vercel-cache: HIT`.
+- [ ] **API de Portal OS.** `curl -i <SITE_URL>/api/portal/edition` renvoie la dernière édition FR avec `access-control-allow-origin: *`, sans `set-cookie` ; Vercel garde `s-maxage=600` pour son CDN et ne renvoie au client que `cache-control: public` ; un second appel montre `x-vercel-cache: HIT`.
 - [ ] **PWA.** L'installation fonctionne sur iPhone et Android ; l'icône et la couleur de fond sont correctes.
