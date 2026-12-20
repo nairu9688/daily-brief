@@ -4,7 +4,7 @@ import type { CollectConfig } from './config';
 import type { HttpFetch } from './http';
 import type { Rubriques } from './rubriques';
 
-export type SourceName = 'thenewsapi' | 'exa' | 'webz' | 'rss';
+export type SourceName = 'thenewsapi' | 'exa' | 'webz' | 'rss' | 'googlenews' | 'gdelt';
 
 /** Article candidat ; `seed` relie les résultats de `/similar` à l'article qui les a fait trouver. */
 export type Candidate = { article: RawArticle; seed?: string };
@@ -29,6 +29,8 @@ export type SourceContext = {
   now: Date;
   /** Début de la fenêtre de collecte (`now - windowHours`). */
   windowStart: Date;
+  /** Attente entre deux requêtes d'une source limitée en débit (GDELT) ; remplaçable dans les tests. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export const emptyRun = (): SourceRun => ({ candidates: [], requests: 0, errors: [], discardedTexts: 0, undated: 0, stoppedBy: null });

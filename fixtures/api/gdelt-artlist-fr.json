@@ -1,0 +1,75 @@
+{
+  "articles": [
+    {
+      "url": "https://www.rfi.fr/fr/france/20261219-mobilisation-du-19-decembre-gouvernement-fiasco-17-octobre",
+      "url_mobile": "",
+      "title": "Mobilisation du 19 décembre : pour le gouvernement , l ' enjeu est de « faire oublier le fiasco du 17 octobre »",
+      "seendate": "20261219T141500Z",
+      "socialimage": "https://s.rfi.fr/media/display/x.jpg",
+      "domain": "rfi.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.lemonde.fr/politique/article/2026/12/19/budget-2027-le-gouvernement-pourrait-geler-de-nouveaux-credits_6650000_823448.html",
+      "url_mobile": "",
+      "title": "Budget 2027 : le gouvernement pourrait geler de nouveaux crédits début 2027",
+      "seendate": "20261219T204500Z",
+      "socialimage": "",
+      "domain": "lemonde.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.franceinfo.fr/politique/gouvernement/face-a-l-inquietude-des-eleveurs-le-gouvernement-assouplit-les-regles-d-abattage-pour-les-loups_7650000.html",
+      "url_mobile": "",
+      "title": "Face à l ' inquiétude des éleveurs , le gouvernement assouplit les règles d ' abattage pour les loups",
+      "seendate": "20261219T220000Z",
+      "socialimage": "",
+      "domain": "franceinfo.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.journal-inconnu.fr/budget-collectivites-coupes",
+      "url_mobile": "",
+      "title": "Budget : les collectivités dénoncent des coupes inédites",
+      "seendate": "20261219T160000Z",
+      "socialimage": "",
+      "domain": "journal-inconnu.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.rfi.fr/en/france/20261219-strike",
+      "url_mobile": "",
+      "title": "France braces for another day of strikes",
+      "seendate": "20261219T120000Z",
+      "socialimage": "",
+      "domain": "rfi.fr",
+      "language": "English",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.20minutes.fr/politique/ancien-article",
+      "url_mobile": "",
+      "title": "Un article de l'avant-veille, hors fenêtre",
+      "seendate": "20261217T080000Z",
+      "socialimage": "",
+      "domain": "20minutes.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    {
+      "url": "https://www.20minutes.fr/societe/sans-date",
+      "url_mobile": "",
+      "title": "Un article sans date lisible",
+      "seendate": "pas une date",
+      "socialimage": "",
+      "domain": "20minutes.fr",
+      "language": "French",
+      "sourcecountry": "France"
+    },
+    { "title": "Entrée mal formée, sans URL", "seendate": "20261219T100000Z" }
+  ]
+}
