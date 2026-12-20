@@ -64,4 +64,16 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     expect(lemonde(non)).toMatchObject({ readFull: false });
     expect(non.issues.map((i) => i.message)).toContain('Le Monde : domaine hors liste blanche, passé en « titre + lien »');
   });
+
+  it('URL stable Europresse : lue seulement si un article complet du jour la porte', () => {
+    const pseudo = 'https://lesechos.fr/?europresse=3f2a9c0d41b7';
+    const ed = fixtureEdition('fr');
+    ed.sections[0].stories[0].sources.push({ outlet: 'Les Échos (via Europresse)', title: 'La BCE baisse ses taux', url: pseudo, lang: 'fr', readFull: true });
+    const run = (subscriber: { url: string; text: string; complete: boolean }[]) =>
+      verifyEdition(ed, { texts: buildSourceTexts([], [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] }).edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo);
+    expect(run([])).toMatchObject({ readFull: false });
+    expect(run([{ url: 'https://lesechos.fr/?europresse=000000000000', text: 'Autre.', complete: true }])).toMatchObject({ readFull: false });
+    expect(run([{ url: pseudo, text: 'Texte.', complete: true }])).toMatchObject({ readFull: true, outlet: 'Les Échos (via Europresse)' });
+  });
 });
+
