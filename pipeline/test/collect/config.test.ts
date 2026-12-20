@@ -132,6 +132,29 @@ describe('diversité des médias lisibles en entier (R3)', () => {
   });
 });
 
+describe('flux de rubrique (20/12/2026) et durée de la collecte', () => {
+  const feeds = () => JSON.parse(readFileSync(repoPath('pipeline/config/feeds.json'), 'utf8')).feeds as { url: string; outlet: string; lang: 'fr' | 'en' | 'es' }[];
+
+  it('aucun flux en double ; des flux de rubrique pour les médias full de chaque édition', () => {
+    const all = feeds();
+    expect(new Set(all.map((f) => f.url)).size).toBe(all.length);
+    const count = (outlet: string) => all.filter((f) => f.outlet === outlet).length;
+    for (const [outlet, min] of [['franceinfo', 9], ['20 Minutes', 6], ['BBC News', 6], ['The Guardian', 5], ['NPR', 5], ['20minutos', 5], ['Europa Press', 4], ['La Vanguardia', 4], ['elDiario.es', 3]] as const) {
+      expect(count(outlet), outlet).toBeGreaterThanOrEqual(min);
+    }
+    const wl = loadWhitelist(WHITELIST_PATH);
+    for (const f of all) expect(['full', 'feed'], f.url).toContain(lookupDomain(wl, f.url)?.status);
+  });
+
+  it('les plafonds tiennent dans les 10 minutes de contexte et collecte de la routine', () => {
+    const c = loadCollectConfig(CONFIG_PATH);
+    // GDELT : attentes entre requêtes ; texte intégral : échéance de la phase. Le reste tourne en parallèle (voir le plan du 20/12/2026).
+    expect(c.gdelt.maxRequests * c.gdelt.minIntervalMs).toBeLessThanOrEqual(60_000);
+    expect(c.fulltext.deadlineMs).toBeLessThanOrEqual(270_000);
+    expect(c.fulltext.maxFetches).toBeGreaterThanOrEqual(400);
+  });
+});
+
 describe('rubriques.json', () => {
   it('couvre les 9 rubriques dans les 3 langues', () => {
     const r = loadRubriques(repoPath('pipeline/editorial/rubriques.json'));
