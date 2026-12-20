@@ -50,6 +50,8 @@ Une rubrique sans actualité marquante n'est pas affichée. Dans l'application, 
 
 Budget TheNewsAPI par jour : environ 25 requêtes FR, 20 EN, 20 ES et 25 « similar », soit 90 sur 100.
 
+*(20/12/2026, docs/superpowers/plans/2026-12-20-sources.md : TheNewsAPI répondait « quota épuisé » (HTTP 402) chaque matin ; elle est désactivée, sans requête ni clé exigée, et réactivable par configuration. Google News RSS, sans clé, devient la découverte principale : titres de la une et des recherches par rubrique, rapprochés des articles déjà collectés ou recherchés chez leur éditeur par Exa, puisque ses liens sont opaques. GDELT DOC 2.0, sans clé, s'ajoute (une requête toutes les 5 s). Webz complète les langues où Google News reste sous le seuil. 71 flux RSS, dont 42 flux de rubrique des médias full. Exa : 27 recherches par jour plus 24 pour Google News, dans les ~80 par jour des 10 $ mensuels. Firecrawl est écarté.)*
+
 ### 4.2 Règle d'accès (non négociable)
 
 **R1.** Le texte intégral d'un article n'est utilisé (résumé, citation, chiffres) que s'il provient d'un domaine de la **liste blanche** ou d'une newsletter Gmail. Pour tout autre domaine, notamment ceux qui bloquent les outils de Claude, on ne conserve que les métadonnées fournies par les API : titre, chapô de l'éditeur, URL, date et média. Aucun canal (API de contenu, cache, miroir, script) ne sert à récupérer leur texte. Ces médias apparaissent quand même dans le brief, comme sources « titre + lien » avec leur bouton.

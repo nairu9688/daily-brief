@@ -44,6 +44,19 @@ describe('pipeline/editorial/PROMPT.md', () => {
 describe('ROUTINE.md et pipeline/run/env-from-vault.md', () => {
   const routine = read('ROUTINE.md');
 
+  it('20/12/2026 : TheNewsAPI arrêtée, THENEWSAPI_KEY facultative ; Google News et GDELT sans clé ; Firecrawl écarté', () => {
+    expect(routine).toMatch(/THENEWSAPI_KEY[^\n]*facultative/);
+    expect(routine).toMatch(/Google News/);
+    expect(routine).toMatch(/GDELT/);
+    expect(routine).not.toMatch(/registre d'usage de TheNewsAPI/);
+    const vault = read('pipeline/run/env-from-vault.md');
+    expect(vault).toMatch(/`THENEWSAPI_KEY` \| non \(facultative/);
+    const readme = read('README.md');
+    expect(readme).toMatch(/Google News/);
+    expect(readme).toMatch(/GDELT/);
+    expect(readme).toMatch(/Firecrawl/);
+  });
+
   it('donne l’horaire de la spec, la notification push et la phrase de sécurité de l’annexe A', () => {
     expect(routine).toContain('`CRON_TZ=Europe/Paris 13 5 * * *`');
     expect(routine).toMatch(/push activée/);

@@ -13,7 +13,8 @@ Procédure suivie par la routine (`ROUTINE.md`, étape 2) et, au besoin, à la m
 |---|---|---|
 | `SUPABASE_URL` | oui | `brief:context`, `brief:publish` (pas un secret ; rangé dans Vault par commodité) |
 | `SUPABASE_SERVICE_ROLE_KEY` | oui | `brief:context`, `brief:publish` |
-| `THENEWSAPI_KEY`, `EXA_API_KEY`, `WEBZ_TOKEN` | non (source coupée sans clé) | `brief:collect` |
+| `EXA_API_KEY`, `WEBZ_TOKEN` | non (source coupée sans clé) | `brief:collect` |
+| `THENEWSAPI_KEY` | non (facultative : TheNewsAPI est désactivée depuis le 20/12/2026 ; lue seulement si elle est réactivée dans `pipeline/config/collect.json`) | `brief:collect`, `check:thenewsapi` |
 | `GOOGLE_TTS_API_KEY` | non (éditions sans lecteur) | `brief:audio` |
 | `APPS_SCRIPT_URL`, `APPS_SCRIPT_TOKEN` | non (pas de dépôt Drive) | `brief:publish` |
 | `GITHUB_READ_TOKEN` | routine Cowork seulement, jamais écrit dans `.env` | clonage du dépôt privé (voir la dernière section) |
