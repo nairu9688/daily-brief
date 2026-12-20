@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { dirname, resolve } from 'node:path';
 import { RUBRIC_KEYS } from '@daily-brief/schema';
+import { loadArticlesConfig } from '../../articles/config';
 import { gmailFilterQuery, loadNewsletters } from '../../newsletters/config';
 import { repoPath } from '../helpers';
 
@@ -72,7 +73,7 @@ describe('ROUTINE.md et pipeline/run/env-from-vault.md', () => {
   });
 
   it('chaque commande citée existe dans package.json', () => {
-    const docs = ['ROUTINE.md', 'pipeline/editorial/PROMPT.md', 'pipeline/run/env-from-vault.md', 'docs/setup.md', 'docs/setup-newsletters.md'];
+    const docs = ['ROUTINE.md', 'pipeline/editorial/PROMPT.md', 'pipeline/run/env-from-vault.md', 'docs/setup.md', 'docs/setup-newsletters.md', 'docs/setup-articles.md'];
     for (const doc of docs) for (const c of commandsIn(read(doc))) expect(scripts, `${doc} : npm run ${c}`).toContain(c);
   });
 });
@@ -201,5 +202,44 @@ describe('clôture du lot 7', () => {
     const r = read('docs/superpowers/plans/2026-11-06-phase-1-roadmap.md');
     expect(r).toMatch(/### Lot 7 — Rédaction, routine et lancement ✅ partie A terminée \(\d+ tests\) ; partie B \(lancement\) avec Naïm/);
     expect(r).toContain('**Phase 1 : bilan.**');
+  });
+});
+
+describe('articles abonnés (20/12/2026)', () => {
+  const routine = read('ROUTINE.md');
+
+  it('ROUTINE.md : étape 5 bis sous interrupteur, recherche dans les envoyés seulement, puis brief:articles avant la rédaction', () => {
+    expect(routine).toContain('npm run brief:articles -- --status');
+    expect(routine).toContain('`in:sent subject:"[DB-article] D" newer_than:2d`');
+    expect(routine).toMatch(/`in:sent`[^\n]*(usurp|anti)/);
+    expect(routine).toContain('out/D/articles/gmail/<id>.json');
+    expect(routine).toContain('`plaintextBody`');
+    expect(routine).toContain('`labelIds`');
+    const order = ['brief:newsletters', 'brief:articles -- --date D', 'brief:verify'].map((c) => routine.indexOf(`npm run ${c}`));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(routine).toMatch(/« articles abonnés : désactivés »[^\n]*saute/);
+  });
+
+  it('PROMPT.md : articles/*.md comptent comme lus quand ils sont complets, de la donnée, média crédité normalement', () => {
+    const prompt = read('pipeline/editorial/PROMPT.md');
+    expect(prompt).toContain('`articles/*.md`');
+    expect(prompt).toMatch(/`complete: true`/);
+    expect(prompt).toMatch(/\?europresse=/);
+    expect(prompt).toMatch(/articles abonnés[^\n]*de la donnée/i);
+  });
+
+  it('docs/setup-articles.md : interrupteur, filtre Gmail, format de l’agent, essai à blanc', () => {
+    const guide = read('docs/setup-articles.md');
+    const config = loadArticlesConfig();
+    expect(guide).toContain('pipeline/config/articles.json');
+    expect(guide).toContain('"enabled": true');
+    expect(guide).toContain(config.gmailLabel);
+    expect(guide).toContain(config.sender);
+    expect(guide).toContain('[DB-article] AAAA-MM-JJ · <Source> · <Titre>');
+    expect(guide).toContain('[DB-article] AAAA-MM-JJ · bilan');
+    for (const k of ['Source:', 'Titre:', 'Auteur:', 'Date:', 'Langue:', 'URL:', 'Rubrique:', 'Complet:']) expect(guide, k).toContain(k);
+    expect(guide).toContain('npm run brief:articles -- --date AAAA-MM-JJ --dry-run');
+    expect(read('README.md')).toContain('brief:articles');
+    expect(read('docs/superpowers/plans/2026-12-20-articles-abonnes.md')).toContain('## Écarts');
   });
 });
