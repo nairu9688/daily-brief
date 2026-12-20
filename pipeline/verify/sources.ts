@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RawCollectionSchema } from '@daily-brief/schema';
 import { hostOf, tryNormalizeUrl } from '../lib/url';
-import { loadWhitelist, lookupDomain, type Whitelist } from '../lib/whitelist';
+import { loadWhitelist, lookupDomain, outletOf, type Whitelist } from '../lib/whitelist';
+import { parseArticleFile } from '../articles/article-file';
 import { loadNewsletters } from '../newsletters/config';
 
 /** Textes lus du jour, indexés par URL : articles en texte intégral (R1) et newsletters. */
@@ -11,7 +12,12 @@ export interface SourceTexts {
   textFor(url: string): string | undefined;
   /** Vrai si l'URL est citée dans une newsletter du jour : son texte compte alors comme lu (R1). */
   inNewsletter(url: string): boolean;
+  /** Vrai si l'URL est celle d'un article abonné du jour marqué complet (`articles/*.md`, interrupteur à on) : texte lu (R1). */
+  inSubscriberArticle(url: string): boolean;
 }
+
+/** Article abonné relu dans `articles/*.md` : seuls les articles complets comptent comme lus. */
+export type SubscriberArticle = { url: string; text: string; complete: boolean };
 
 /** Liens markdown `[texte](url)` : seuls ceux-là comptent (brief:newsletters n'en écrit que depuis des <a> visibles). */
 const LINK = /\[[^\]\n]*\]\((https?:\/\/[^\s()<>]+)\)/g;
@@ -48,7 +54,12 @@ function urlsIn(block: string): string[] {
   return out;
 }
 
-export function buildSourceTexts(articles: { url: string; text: string | null }[], newsletters: string[], scope: NewsletterScope = {}): SourceTexts {
+export function buildSourceTexts(
+  articles: { url: string; text: string | null }[],
+  newsletters: string[],
+  scope: NewsletterScope = {},
+  subscriber: SubscriberArticle[] = [],
+): SourceTexts {
   const byUrl = new Map<string, string[]>();
   const add = (url: string | null, text: string) => {
     if (!url) return;
@@ -78,22 +89,55 @@ export function buildSourceTexts(articles: { url: string; text: string | null }[
       }
     });
   }
+  // Articles abonnés : « Complet: oui » seulement ; « Complet: non » reste « titre + lien ».
+  const subscriberUrls = new Set<string>();
+  for (const a of subscriber) {
+    const u = tryNormalizeUrl(a.url);
+    if (!a.complete || !u) continue;
+    subscriberUrls.add(u);
+    add(u, a.text);
+  }
   return {
     textFor: (url) => {
       const texts = byUrl.get(tryNormalizeUrl(url) ?? '');
       return texts ? texts.join('\n\n') : undefined;
     },
     inNewsletter: (url) => newsletterUrls.has(tryNormalizeUrl(url) ?? ''),
+    inSubscriberArticle: (url) => subscriberUrls.has(tryNormalizeUrl(url) ?? ''),
   };
 }
 
 const WHITELIST_PATH = fileURLToPath(new URL('../config/whitelist.json', import.meta.url));
 
 /**
+ * Articles abonnés d'un dossier du jour (`articles/*.md`, écrits par brief:articles). Un fichier dont
+ * l'en-tête est illisible, dont l'URL n'est pas https, hors liste blanche ou d'un autre média que sa clé
+ * `outlet` est ignoré et signalé dans `rejected`.
+ */
+export function loadSubscriberArticles(dayDir: string, whitelist: Whitelist): { articles: SubscriberArticle[]; rejected: string[] } {
+  const dir = join(dayDir, 'articles');
+  const articles: SubscriberArticle[] = [];
+  const rejected: string[] = [];
+  if (!existsSync(dir)) return { articles, rejected };
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
+    const a = parseArticleFile(readFileSync(join(dir, f), 'utf8'));
+    const url = a && /^https:\/\//.test(a.url) ? tryNormalizeUrl(a.url) : null;
+    const entry = url ? lookupDomain(whitelist, url) : undefined;
+    if (!a || !url || !entry || outletOf(whitelist, url).key !== a.outlet) {
+      rejected.push(f);
+      continue;
+    }
+    articles.push({ url, text: a.body, complete: a.complete });
+  }
+  return { articles, rejected };
+}
+
+/**
  * Charge `raw.json` et `newsletters/*.md` d'un dossier du jour ; les fichiers absents comptent pour vide.
  * La portée des newsletters vient de la liste blanche et des éditeurs de newsletters.json (par défaut, ceux du dépôt).
+ * `articles/*.md` n'est lu que si `subscriberArticles` est vrai (interrupteur de articles.json) : sinon il est ignoré.
  */
-export function loadSourceTexts(dayDir: string, scope?: NewsletterScope): SourceTexts {
+export function loadSourceTexts(dayDir: string, scope?: NewsletterScope, opts: { subscriberArticles?: boolean } = {}): SourceTexts {
   const rawPath = join(dayDir, 'raw.json');
   const articles = existsSync(rawPath)
     ? RawCollectionSchema.parse(JSON.parse(readFileSync(rawPath, 'utf8'))).articles
@@ -105,7 +149,9 @@ export function loadSourceTexts(dayDir: string, scope?: NewsletterScope): Source
         .sort()
         .map((f) => readFileSync(join(nlDir, f), 'utf8'))
     : [];
-  return buildSourceTexts(articles, newsletters, scope ?? defaultScope());
+  const sc = scope ?? defaultScope();
+  const subscriber = opts.subscriberArticles ? loadSubscriberArticles(dayDir, sc.whitelist ?? loadWhitelist(WHITELIST_PATH)).articles : [];
+  return buildSourceTexts(articles, newsletters, sc, subscriber);
 }
 
 /** Liste blanche et éditeurs de newsletters.json du dépôt ; newsletters.json illisible : aucun éditeur. */

@@ -1,0 +1,22 @@
+{
+  "note": "Articles abonnés (docs/setup-articles.md, plan docs/superpowers/plans/2026-12-20-articles-abonnes.md). Un agent supervisé par Naïm s'envoie chaque soir, de nanigeek@gmail.com à nanigeek@gmail.com, des articles lus avec son accès d'école (Le Monde, Europresse), un e-mail par article, sujet « [DB-article] AAAA-MM-JJ · Source · Titre ». enabled: false : la routine saute l'étape, brief:articles n'écrit rien et brief:verify ignore out/<date>/articles. Pour l'activer : enabled true, après un essai à blanc (npm run brief:articles -- --date D --dry-run). sender : seule adresse From acceptée (la routine ne lit que les messages envoyés, in:sent). outletAliases : noms de média (sans « (via Europresse) ») absents de whitelist.json, vers un domaine de la liste blanche.",
+  "enabled": false,
+  "sender": "nanigeek@gmail.com",
+  "gmailLabel": "Daily Brief articles",
+  "maxPerDay": 15,
+  "maxEuropresse": 8,
+  "maxTextChars": 60000,
+  "outletAliases": {
+    "Le Monde.fr": "lemonde.fr",
+    "Le Figaro.fr": "lefigaro.fr",
+    "Les Echos.fr": "lesechos.fr",
+    "Libération.fr": "liberation.fr",
+    "Aujourd'hui en France": "leparisien.fr",
+    "Le Nouvel Obs": "nouvelobs.com",
+    "Le Nouvel Observateur": "nouvelobs.com",
+    "New York Times": "nytimes.com",
+    "Wall Street Journal": "wsj.com",
+    "Washington Post": "washingtonpost.com",
+    "Agence France-Presse": "afp.com"
+  }
+}
