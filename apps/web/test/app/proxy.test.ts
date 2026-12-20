@@ -62,10 +62,12 @@ describe('CSP', () => {
 });
 
 describe('proxy', () => {
-  it('ne laisse hors du proxy que les fichiers statiques, le manifeste et les icônes, à l’adresse exacte', () => {
+  it('ne laisse hors du proxy que les fichiers statiques, le manifeste, les icônes et l’API de Portal OS, à l’adresse exacte', () => {
     const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url });
-    for (const url of ['/_next/static/chunks/a.js', '/icons/icon-192.png', '/manifest.webmanifest', '/favicon.ico']) expect(runs(url), url).toBe(false);
-    for (const url of ['/', '/vocab', '/favicon.icoX', '/manifest.webmanifest/x', '/manifest.webmanifestX', '/audio/2026-11-06/fr']) expect(runs(url), url).toBe(true);
+    for (const url of ['/_next/static/chunks/a.js', '/icons/icon-192.png', '/manifest.webmanifest', '/favicon.ico', '/api/portal/edition', '/api/portal/edition?date=2026-11-06&lang=en', '/api/portal/editions?limit=14']) {
+      expect(runs(url), url).toBe(false);
+    }
+    for (const url of ['/', '/vocab', '/favicon.icoX', '/manifest.webmanifest/x', '/manifest.webmanifestX', '/audio/2026-11-06/fr', '/api/portalX', '/sante']) expect(runs(url), url).toBe(true);
   });
 
   it('ouvre les pages de contenu sans session, avec une CSP à nonce', async () => {
