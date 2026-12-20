@@ -15,6 +15,13 @@ describe('schémas de collecte et de contexte', () => {
     expect(RawCollectionSchema.safeParse({ ...raw, articles: [{ ...raw.articles[0], origin: 'google' }] }).success).toBe(false);
   });
 
+  it('accepte les origines de découverte sans clé : Google News (article retrouvé chez l’éditeur) et GDELT', () => {
+    const base = { id: 'a1', url: 'https://www.rfi.fr/x', outlet: 'RFI', title: 'T', description: null, lang: 'fr', publishedAt: null, text: null };
+    for (const origin of ['googlenews', 'gdelt']) {
+      expect(RawCollectionSchema.safeParse({ date: '2026-12-20', collectedAt: '2026-12-20T04:20:00Z', errors: [], articles: [{ ...base, origin }] }).success, origin).toBe(true);
+    }
+  });
+
   it('valide un contexte et refuse une langue inconnue', () => {
     const ctx = {
       date: '2026-11-06',

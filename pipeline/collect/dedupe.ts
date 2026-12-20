@@ -12,7 +12,7 @@ const MIN_TITLE_CHARS = 20;
 /** Membres au plus rattachés à un groupe par leur titre (hors liens `/similar`) : garde-fou, la vérification du premier membre suffit en pratique. */
 const MAX_TITLE_MEMBERS = 25;
 /** Origine dont on garde les métadonnées en cas de doublon : l'éditeur (RSS) d'abord. */
-const ORIGIN_RANK: Record<RawArticle['origin'], number> = { rss: 0, thenewsapi: 1, exa: 2, webz: 3, newsletter: 4 };
+const ORIGIN_RANK: Record<RawArticle['origin'], number> = { rss: 0, thenewsapi: 1, exa: 2, googlenews: 3, gdelt: 4, webz: 5, newsletter: 6 };
 
 /** Titre sans accents, en minuscules, ponctuation remplacée par des espaces. */
 export function normalizeTitle(title: string): string {

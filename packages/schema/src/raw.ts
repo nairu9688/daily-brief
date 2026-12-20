@@ -10,7 +10,7 @@ export const RawArticleSchema = z.object({
   description: z.string().nullable(),
   lang: z.string().min(2),
   publishedAt: z.string().nullable(),
-  origin: z.enum(['thenewsapi', 'exa', 'webz', 'rss', 'newsletter']),
+  origin: z.enum(['thenewsapi', 'exa', 'webz', 'rss', 'googlenews', 'gdelt', 'newsletter']),
   text: z.string().nullable(),
   groupId: z.string().optional(),
 });
