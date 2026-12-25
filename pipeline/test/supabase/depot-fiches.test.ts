@@ -298,3 +298,62 @@ describe('fiches_abonnes reste privée', () => {
     await expect(asRole(db, 'anon', (tx) => tx.query(`select * from private.app_settings`))).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('private.fiche_errors suit parse.ts (verdict de l’objet et de l’en-tête)', () => {
+  it('accepte exactement ce que parseSubject et parseArticleText acceptent', async () => {
+    const D = '2026-11-06';
+    const H = { ...HEADER, Date: '2026-11-05' };
+    const text = (h: Header = {}, body = 'Le Sénat a adopté le budget.') =>
+      `${Object.entries({ ...H, ...h })
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('\n')}\n---\n${body}`;
+    const subject = `[DB-article] ${D} · Le Monde · Le Sénat adopte le budget`;
+    const cases: [string, string, string][] = [
+      ['valide', subject, text()],
+      ['majuscules', subject, text({ Rubrique: 'Économie', Langue: 'FR', Complet: 'OUI' })],
+      ['CRLF et lignes vides', subject, `\r\n\r\n${text().replace(/\n/g, '\r\n')}\r\n\r\n`],
+      ['europresse', subject, text({ URL: 'europresse' })],
+      ['e-sidoc', subject, text({ URL: 'e-sidoc' })],
+      ['esidoc', subject, text({ URL: 'esidoc' })],
+      ['cafeyn', subject, text({ URL: 'Cafeyn' })],
+      ['eureka', subject, text({ URL: 'eureka' })],
+      ['http', subject, text({ URL: 'http://www.lemonde.fr/x' })],
+      ['URL sans domaine', subject, text({ URL: 'https://' })],
+      ['espaces en fin de valeur', subject, text({ Titre: 'Le Sénat adopte le budget   ' })],
+      ['clé inconnue', subject, `Commentaire: x\n${text()}`],
+      ['clé en double', subject, `Source: Le Monde\n${text()}`],
+      ['clé vide', subject, text({ Auteur: '' })],
+      ['clé absente', subject, text({ Auteur: undefined })],
+      ['espace avant les deux-points', subject, text().replace('Source: ', 'Source : ')],
+      ['séparateur absent', subject, text({}, '').replace('\n---\n', '')],
+      ['séparateur indenté', subject, text().replace('\n---\n', '\n  ---  \n')],
+      ['texte vide', subject, text({}, '\n\n')],
+      ['salutation', subject, `Bonjour,\n${text()}`],
+      ['date illisible', subject, text({ Date: '05/11/2026' })],
+      ['date impossible', subject, text({ Date: '2026-02-30' })],
+      ['article après le brief', subject, text({ Date: '2026-11-07' })],
+      ['article du jour du brief', subject, text({ Date: D })],
+      ['langue', subject, text({ Langue: 'de' })],
+      ['rubrique hors liste', subject, text({ Rubrique: 'entreprises' })],
+      ['Complet', subject, text({ Complet: 'peut-être' })],
+      ['objet sans préfixe', 'Le Sénat adopte le budget', text()],
+      ['objet sans titre', `[DB-article] ${D} · Le Monde`, text()],
+      ['objet à partie vide', `[DB-article] ${D} · Le Monde ·  `, text()],
+      ['objet d’une autre date', `[DB-article] 2026-11-05 · Le Monde · X`, text()],
+      ['objet en réponse', `Re: ${subject}`, text()],
+      ['objet avec espaces autour', `  ${subject} `, text()],
+      ['bilan', `[DB-article] ${D} · bilan`, text()],
+      ['BOM', subject, `\uFEFF${text()}`],
+      ['tabulation après les deux-points', subject, text().replace('Titre: ', 'Titre:\t')],
+    ];
+    const { parseArticleText, parseSubject } = await import('../../articles/parse');
+    for (const [name, subj, body] of cases) {
+      const s = parseSubject(subj);
+      const t = parseArticleText(body);
+      const ts = s !== null && s.date === D && !s.bilan && t.ok && t.header.date <= D;
+      const sql = (await rows<{ e: string[] }>(db, 'select private.fiche_errors($1::date, $2, $3) as e', [D, subj, body]))[0].e;
+      expect(sql.length === 0, `${name} : TS ${ts ? 'accepte' : 'refuse'}, SQL ${JSON.stringify(sql)}`).toBe(ts);
+    }
+  });
+});
