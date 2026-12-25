@@ -74,6 +74,21 @@ describe('identité des médias (R3, affichage)', () => {
     expect(new Set(wl.domains.map((e) => e.domain)).size).toBe(wl.domains.length);
   });
 
+  it('25/12/2026 : catalogue de presse pour l’agent abonné (Europresse, e-sidoc, Cafeyn) ; noms uniques, casse et accents ignorés', () => {
+    const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const names = wl.domains.flatMap((e) => (e.outlet ? [fold(e.outlet)] : []));
+    expect(new Set(names).size).toBe(names.length);
+    const by = (country: string) => wl.domains.filter((e) => e.country === country).length;
+    expect(by('FR')).toBeGreaterThanOrEqual(80);
+    expect(by('ES')).toBeGreaterThanOrEqual(60);
+    expect(by('US') + by('GB')).toBeGreaterThanOrEqual(60);
+    for (const d of ['lopinion.fr', 'mediapart.fr', 'telerama.fr', 'monde-diplomatique.fr', 'alternatives-economiques.fr', 'theatlantic.com', 'thetimes.com', 'marca.com', 'lavozdegalicia.es', 'cincodias.elpais.com'])
+      expect(lookupDomain(wl, `https://www.${d}/x`), d).toMatchObject({ status: 'meta' });
+    // Cinq Días, sous-domaine d'El País, est un média distinct (entrée la plus spécifique).
+    expect(outletOf(wl, 'https://cincodias.elpais.com/x').name).toBe('Cinco Días');
+    expect(outletOf(wl, 'https://elpais.com/x').name).toBe('El País');
+  });
+
   it('refuse un sameAs inconnu, en chaîne ou vers soi-même, et un domaine en double', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wl-'));
     const file = join(dir, 'wl.json');
