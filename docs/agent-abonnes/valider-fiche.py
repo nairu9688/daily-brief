@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-valider-fiche.py : contrôle un brouillon d'e-mail « fiche d'analyse » du Daily Brief avant envoi.
+valider-fiche.py : contrôle un brouillon de « fiche d'analyse » du Daily Brief, puis, avec --deposer, la dépose.
 
-Script autonome, Python 3.8+, bibliothèque standard seulement, aucun accès réseau.
+Script autonome, Python 3.8+, bibliothèque standard seulement. Aucun accès réseau, sauf avec --deposer ou
+--bilan (un appel HTTPS au projet Supabase du Daily Brief).
 
 Usage :
     python3 valider-fiche.py brouillon.txt            # objet sur la 1re ligne (« Objet: [DB-article] … »), puis le corps
@@ -14,9 +15,18 @@ Options :
     --date AAAA-MM-JJ    date du brief attendue dans l'objet (le lendemain matin)
     --entete-seulement   ne contrôle que l'objet et l'en-tête (pas la structure de la fiche)
     --dump-medias        affiche en JSON la table des médias embarquée (synchronisation avec le dépôt)
+    --deposer            après un contrôle sans erreur, dépose la fiche (RPC deposer_fiche) ; --date obligatoire
+    --bilan              n'importe aucun fichier : affiche le bilan des dépôts du jour (RPC bilan_fiches) ; --date obligatoire
 
-Sortie : « OK … » (code 0) ou la liste des erreurs (code 1) ; « attention : … » n'empêche pas l'envoi.
-Code 2 : entrée illisible.
+Dépôt (--deposer, --bilan) : variables d'environnement DEPOT_FICHES_TOKEN (jeton de dépôt) et
+SUPABASE_PUBLISHABLE_KEY (clé publique sb_publishable_…, jamais une clé secrète), données par Naïm ;
+DEPOT_FICHES_URL remplace l'URL du projet (essais seulement). La réponse JSON est affichée telle quelle.
+    python3 valider-fiche.py brouillon.txt --date AAAA-MM-JJ --deposer
+    python3 valider-fiche.py --bilan --date AAAA-MM-JJ
+
+Sortie : « OK … » (code 0) ou la liste des erreurs (code 1) ; « attention : … » n'empêche pas le dépôt.
+Code 2 : entrée illisible. Avec --deposer : code 0 si le dépôt est accepté (« ok »: true), 1 si la fiche ou le
+dépôt est refusé, 2 si l'appel échoue (réseau, clé, variable absente).
 
 Les contrôles de l'objet et de l'en-tête reproduisent exactement pipeline/articles/parse.ts et
 pipeline/articles/run-articles.ts (dépôt daily-brief) ; un test du dépôt vérifie qu'ils restent d'accord.
@@ -24,11 +34,14 @@ pipeline/articles/run-articles.ts (dépôt daily-brief) ; un test du dépôt vé
 import email
 import email.policy
 import json
+import os
 import re
 import sys
 import unicodedata
 from datetime import datetime
 from urllib.parse import urlsplit
+import urllib.error
+import urllib.request
 
 # --- Constantes du dépôt (pipeline/articles/parse.ts, config.ts, pipeline/config/articles.json) ---------------
 
@@ -857,10 +870,90 @@ def validate(subject, body_raw, size, date=None, header_only=False):
     return errors, warnings, "%s · %s" % (source, header["title"])
 
 
+# --- Dépôt dans Supabase (docs/agent-abonnes/PROMPT-agent-abonnes.md, §7) ----------------------------------------
+
+PROJECT_URL = "https://bgpklngqcjdiphqzmtoz.supabase.co"
+DEPOT_TIMEOUT_S = 30
+
+
+def rpc_url(fn):
+    base = os.environ.get("DEPOT_FICHES_URL", "").strip() or PROJECT_URL
+    parts = urlsplit(base)
+    local = parts.hostname in ("localhost", "127.0.0.1")
+    if parts.scheme != "https" and not (parts.scheme == "http" and local):
+        raise ValueError("URL du projet : https obligatoire")
+    return base.rstrip("/") + "/rest/v1/rpc/" + fn
+
+
+def call_rpc(fn, payload):
+    """POST JSON sur une fonction SQL ; renvoie (statut HTTP, corps décodé ou texte)."""
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+    if not key:
+        raise ValueError("SUPABASE_PUBLISHABLE_KEY absente (clé publique sb_publishable_…, donnée par Naïm)")
+    if key.startswith("sb_secret_"):
+        raise ValueError("SUPABASE_PUBLISHABLE_KEY est une clé secrète : n'utiliser que la clé publique (sb_publishable_…)")
+    req = urllib.request.Request(
+        rpc_url(fn),
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"apikey": key, "Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=DEPOT_TIMEOUT_S) as res:
+            status, raw = res.status, res.read(1_000_000)
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read(100_000)
+    text = raw.decode("utf-8", "replace")
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        return status, text
+
+
+def token():
+    t = os.environ.get("DEPOT_FICHES_TOKEN", "").strip()
+    if not t:
+        raise ValueError("DEPOT_FICHES_TOKEN absente (jeton de dépôt, donné par Naïm)")
+    return t
+
+
+def show_response(status, data):
+    print("réponse (HTTP %d) :" % status)
+    print(json.dumps(data, ensure_ascii=False, indent=2) if not isinstance(data, str) else data[:2000])
+
+
+def deposer(subject, body, date):
+    # Corps déposé : le brouillon sans ses lignes vides de tête ni ses blancs de fin (l'en-tête vient en premier).
+    body = re.sub(r"^(?:[ \t]*\n)+", "", body).rstrip()
+    try:
+        status, data = call_rpc("deposer_fiche", {"p_token": token(), "p_date": date, "p_subject": subject, "p_body": body})
+    except (ValueError, OSError) as e:
+        print("dépôt impossible : %s" % e)
+        return 2
+    show_response(status, data)
+    if status != 200 or not isinstance(data, dict):
+        return 2
+    return 0 if data.get("ok") is True else 1
+
+
+def bilan(date):
+    try:
+        status, data = call_rpc("bilan_fiches", {"p_token": token(), "p_date": date})
+    except (ValueError, OSError) as e:
+        print("bilan impossible : %s" % e)
+        return 2
+    show_response(status, data)
+    if status != 200 or not isinstance(data, dict):
+        return 2
+    return 0 if data.get("ok") is True else 1
+
+
 def main(argv):
     args = argv[1:]
     date = None
     header_only = False
+    deposit = False
+    want_bilan = False
     path = None
     i = 0
     while i < len(args):
@@ -874,6 +967,10 @@ def main(argv):
             continue
         if a == "--entete-seulement":
             header_only = True
+        elif a == "--deposer":
+            deposit = True
+        elif a == "--bilan":
+            want_bilan = True
         elif a == "--dump-medias":
             print(json.dumps({"domains": [list(d) for d in DOMAINS], "aliases": ALIASES}, ensure_ascii=False))
             return 0
@@ -886,8 +983,16 @@ def main(argv):
             print("un seul fichier à la fois", file=sys.stderr)
             return 2
         i += 1
+    if (deposit or want_bilan) and date is None:
+        print("--deposer et --bilan demandent --date AAAA-MM-JJ (date D du brief)", file=sys.stderr)
+        return 2
+    if want_bilan:
+        return bilan(date)
     if path is None:
         print(__doc__, file=sys.stderr)
+        return 2
+    if deposit and header_only:
+        print("--deposer contrôle la fiche entière : ne pas l'associer à --entete-seulement", file=sys.stderr)
         return 2
     try:
         subject, body, _notes, size = read_input(path)
@@ -903,7 +1008,13 @@ def main(argv):
         print("OK : %s" % label)
     for w in warnings:
         print("attention : " + w)
-    return 1 if errors else 0
+    if errors:
+        if deposit:
+            print("rien n'est déposé : corriger les erreurs, puis relancer")
+        return 1
+    if deposit:
+        return deposer(js_trim(subject), body, date)
+    return 0
 
 
 if __name__ == "__main__":
