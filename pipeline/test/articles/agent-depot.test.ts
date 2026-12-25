@@ -11,7 +11,8 @@ import { createTestDb, rows, rpc, type TestDb } from '../supabase/pg';
 
 /**
  * valider-fiche.py --deposer et --bilan : le script de l'agent appelle un serveur HTTP local qui joue PostgREST
- * (clé publique exigée, rôle anon) devant les vraies fonctions SQL de 0006 dans PGlite. Aucun appel réseau.
+ * (clé publique exigée, rôle anon, en-têtes passés dans request.headers) devant les vraies fonctions SQL de 0006
+ * et 0007 dans PGlite. Aucun appel réseau. Le jeton part dans l'en-tête X-Depot-Token, pas dans le corps.
  */
 const SCRIPT = repoPath('docs/agent-abonnes/valider-fiche.py');
 const KIT = repoPath('docs/agent-abonnes');
@@ -71,7 +72,8 @@ beforeAll(async () => {
       if (req.method !== 'POST' || !fn) return send(404, { message: 'route inconnue' });
       if (req.headers.apikey !== PUBLISHABLE || req.headers['content-type'] !== 'application/json') return send(401, { message: 'Invalid API key' });
       try {
-        send(200, await rpc(db, fn, body, 'anon'));
+        const token = req.headers['x-depot-token'];
+        send(200, await rpc(db, fn, body, 'anon', typeof token === 'string' ? { 'x-depot-token': token } : {}));
       } catch (e) {
         send(400, { message: (e as Error).message });
       }
@@ -101,8 +103,9 @@ describe.skipIf(!python)('valider-fiche.py --deposer', () => {
     const [q] = requests;
     expect(q.path).toBe('/rest/v1/rpc/deposer_fiche');
     expect(q.headers.authorization).toBeUndefined();
-    expect(Object.keys(q.body).sort()).toEqual(['p_body', 'p_date', 'p_subject', 'p_token']);
-    expect(q.body).toMatchObject({ p_token: TOKEN, p_date: D, p_subject: expect.stringMatching(new RegExp(`^\\[DB-article\\] ${D} · Le Monde · Budget 2027`)) });
+    expect(q.headers['x-depot-token']).toBe(TOKEN);
+    expect(Object.keys(q.body).sort()).toEqual(['p_body', 'p_date', 'p_subject']);
+    expect(q.body).toMatchObject({ p_date: D, p_subject: expect.stringMatching(new RegExp(`^\\[DB-article\\] ${D} · Le Monde · Budget 2027`)) });
     expect(String(q.body.p_body)).toMatch(/^Source: Le Monde\nTitre: /);
     expect(await rows(db, `select status from public.fiches_abonnes`)).toEqual([{ status: 'accepted' }]);
     // Deuxième dépôt du même brouillon : même ligne.
@@ -150,8 +153,13 @@ describe.skipIf(!python)('valider-fiche.py --deposer', () => {
   it('--bilan : compte les dépôts du jour', async () => {
     const D = addDays(today, 1);
     await py([exampleDraft(D), '--date', D, '--deposer']);
+    requests = [];
     const r = await py(['--bilan', '--date', D]);
     expect(r.status, r.out).toBe(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].path).toBe('/rest/v1/rpc/bilan_fiches');
+    expect(requests[0].headers['x-depot-token']).toBe(TOKEN);
+    expect(requests[0].body).toEqual({ p_date: D });
     const json = JSON.parse(r.out.slice(r.out.indexOf('{')));
     expect(json).toMatchObject({ ok: true, date: D, total: 1, accepted: 1, rejected: 0, par_langue: { fr: { économie: 1 } } });
   });

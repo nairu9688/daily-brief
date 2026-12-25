@@ -4,7 +4,7 @@ Naïm a, par son école, un accès à Le Monde, à Europresse, à e-sidoc (le po
 
 Plans et écarts : [2026-12-20-articles-abonnes.md](superpowers/plans/2026-12-20-articles-abonnes.md), [2026-12-25-mode-abonnes.md](superpowers/plans/2026-12-25-mode-abonnes.md), [2026-12-25-depot-supabase.md](superpowers/plans/2026-12-25-depot-supabase.md).
 
-> **Dépôt Supabase (25/12/2026).** L'e-mail coûtait cher : la routine recopiait chaque message depuis Gmail (environ 750 000 caractères pour 150 fiches). L'agent dépose maintenant chaque fiche par `POST https://bgpklngqcjdiphqzmtoz.supabase.co/rest/v1/rpc/deposer_fiche`, avec la clé publique et un jeton de dépôt (§7) ; `npm run brief:articles -- --date D` relève les dépôts du jour (origine par défaut en mode abonnés) et les contrôle exactement comme les e-mails. Gmail reste un secours manuel (`--from-gmail-dir`, §2), et l'origine par défaut du mode classique.
+> **Dépôt Supabase (25/12/2026).** L'e-mail coûtait cher : la routine recopiait chaque message depuis Gmail (environ 750 000 caractères pour 150 fiches). L'agent dépose maintenant chaque fiche par `POST https://bgpklngqcjdiphqzmtoz.supabase.co/rest/v1/rpc/deposer_fiche`, avec la clé publique et un jeton de dépôt (§7 ; depuis `0007_jeton_entete.sql`, le jeton part dans l'en-tête HTTP `X-Depot-Token`, `p_token` dans le corps restant un secours) ; `npm run brief:articles -- --date D` relève les dépôts du jour (origine par défaut en mode abonnés) et les contrôle exactement comme les e-mails. Gmail reste un secours manuel (`--from-gmail-dir`, §2), et l'origine par défaut du mode classique.
 
 > **Mode abonnés (25/12/2026).** `pipeline/config/sources.json` a deux modes. `"classique"` (livré) : comportement d'avant, les fiches dépendent de l'interrupteur du §1. `"abonnes"` : les fiches sont **toujours** lues et deviennent la source principale ; Exa, Webz, Google News, GDELT et TheNewsAPI sont coupés, les newsletters Gmail sautées, et seuls 12 flux RSS publics restent en secours. Voir `ROUTINE.md` et le §6 ci-dessous.
 
@@ -148,7 +148,7 @@ Avant d'activer quoi que ce soit, et après le §7 (migration 0006 et jeton) :
 
 ## 7. Dépôt Supabase : migration et jeton
 
-1. Appliquer `supabase/migrations/0006_depot_fiches.sql` (par le connecteur Supabase ou dans *SQL Editor*, [setup-supabase.md](setup-supabase.md), §2). Tant qu'aucune empreinte n'est enregistrée, `deposer_fiche` et `bilan_fiches` refusent tout.
+1. Appliquer `supabase/migrations/0006_depot_fiches.sql`, puis `0007_jeton_entete.sql` (par le connecteur Supabase ou dans *SQL Editor*, [setup-supabase.md](setup-supabase.md), §2). Tant qu'aucune empreinte n'est enregistrée, `deposer_fiche` et `bilan_fiches` refusent tout. Avec 0007, le jeton est lu d'abord dans l'en-tête HTTP `X-Depot-Token` (le coffre de l'agent l'y glisse sans l'écrire nulle part), sinon dans le champ `p_token` du corps ; un en-tête présent mais faux est refusé même avec un bon `p_token`.
 2. **Créer le jeton**, sans qu'il apparaisse nulle part : dans *SQL Editor* (ou en demandant à Claude d'exécuter cette requête avec le connecteur Supabase, qui ne doit rien relire ni afficher), exécuter :
 
    ```sql

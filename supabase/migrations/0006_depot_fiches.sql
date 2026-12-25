@@ -210,7 +210,9 @@ $$;
 --     ou « rejected » (ok: false, avec les raisons) ; déposer le même corps deux fois rend la même ligne.
 -- « security definer » : la fonction écrit dans une table que l'appelant ne peut pas toucher. search_path
 -- vide : chaque objet est nommé avec son schéma.
-create or replace function public.deposer_fiche(p_token text, p_date date, p_subject text, p_body text) returns jsonb
+-- Paramètres « default null » depuis 0007_jeton_entete.sql (jeton possible en en-tête) : Postgres refuse de
+-- retirer un défaut par « create or replace », 0006 doit donc les garder pour rester rejouable après 0007.
+create or replace function public.deposer_fiche(p_token text default null, p_date date default null, p_subject text default null, p_body text default null) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
@@ -265,7 +267,9 @@ $$;
 
 -- Bilan d'une date, pour que l'agent vérifie son travail : totaux, fiches acceptées par langue et par
 -- rubrique (valeurs de l'en-tête, en minuscules), et les 50 derniers refus avec leurs raisons.
-create or replace function public.bilan_fiches(p_token text, p_date date) returns jsonb
+-- Paramètres « default null » depuis 0007_jeton_entete.sql (jeton possible en en-tête) : Postgres refuse de
+-- retirer un défaut par « create or replace », 0006 doit donc les garder pour rester rejouable après 0007.
+create or replace function public.bilan_fiches(p_token text default null, p_date date default null) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
 declare

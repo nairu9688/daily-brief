@@ -50,8 +50,11 @@ export async function asRole<T>(db: TestDb, role: Role, fn: (tx: Tx) => Promise<
   }) as Promise<T>;
 }
 
-/** Appelle une fonction SQL de `public` avec des arguments nommés (rôle `service_role` par défaut). */
-export async function rpc<T = unknown>(db: TestDb, fn: string, args: Record<string, unknown> = {}, role: Role = 'service_role'): Promise<T> {
+/**
+ * Appelle une fonction SQL de `public` avec des arguments nommés (rôle `service_role` par défaut). `headers`
+ * simule les en-têtes HTTP que PostgREST range dans `request.headers` (noms en minuscules).
+ */
+export async function rpc<T = unknown>(db: TestDb, fn: string, args: Record<string, unknown> = {}, role: Role = 'service_role', headers?: Record<string, string>): Promise<T> {
   if (!/^[a-z_]+$/.test(fn)) throw new Error(`nom de fonction invalide : ${fn}`);
   const names = Object.keys(args);
   for (const n of names) if (!/^[a-z_]+$/.test(n)) throw new Error(`nom d’argument invalide : ${n}`);
@@ -60,7 +63,10 @@ export async function rpc<T = unknown>(db: TestDb, fn: string, args: Record<stri
     return v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v);
   });
   const sql = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`;
-  return asRole(db, role, async (tx) => (await tx.query<{ result: T }>(sql, params)).rows[0].result);
+  return asRole(db, role, async (tx) => {
+    if (headers) await tx.query(`select set_config('request.headers', $1, true)`, [JSON.stringify(headers)]);
+    return (await tx.query<{ result: T }>(sql, params)).rows[0].result;
+  });
 }
 
 /** Lignes d'une requête lancée en superutilisateur (hors RLS) : pour les vérifications des tests. */

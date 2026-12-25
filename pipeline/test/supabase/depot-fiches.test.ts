@@ -357,3 +357,87 @@ describe('private.fiche_errors suit parse.ts (verdict de l’objet et de l’en-
     }
   });
 });
+
+/**
+ * Jeton dans l'en-tête HTTP X-Depot-Token (supabase/migrations/0007_jeton_entete.sql). PostgREST range les
+ * en-têtes de la requête dans le réglage request.headers (JSON, noms en minuscules) : on le simule dans la
+ * transaction. L'en-tête l'emporte sur p_token ; absent ou vide, p_token sert de secours.
+ */
+describe('jeton en en-tête X-Depot-Token (0007)', () => {
+  /** Appel nommé sous anon, avec request.headers posé (texte brut) ; les arguments absents sont omis. */
+  async function call<T>(fn: 'deposer_fiche' | 'bilan_fiches', args: Record<string, string | null>, headers: string | null): Promise<T> {
+    const names = Object.keys(args);
+    const sql = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`;
+    return asRole(db, 'anon', async (tx) => {
+      if (headers !== null) await tx.query(`select set_config('request.headers', $1, true)`, [headers]);
+      return (await tx.query<{ result: T }>(sql, names.map((n) => args[n]))).rows[0].result;
+    });
+  }
+  const hdr = (token: string) => JSON.stringify({ apikey: 'sb_publishable_x', 'content-type': 'application/json', 'x-depot-token': token });
+  const ficheArgs = (titre: string) => ({ p_date: today, p_subject: `[DB-article] ${today} · Le Monde · ${titre}`, p_body: fiche({ Date: today, Titre: titre }) });
+  const REFUS = { ok: false, id: null, errors: ['jeton de dépôt refusé'] };
+
+  it('bon jeton dans l’en-tête, sans p_token (arguments nommés) : accepté', async () => {
+    const r = await call<Depot>('deposer_fiche', ficheArgs('Entête'), hdr(TOKEN));
+    expect(r).toMatchObject({ ok: true, status: 'accepted', errors: [] });
+    expect(await count()).toBe(1);
+  });
+
+  it('espaces autour du jeton d’en-tête retirés ; p_token: null explicite accepté aussi', async () => {
+    expect((await call<Depot>('deposer_fiche', { p_token: null, ...ficheArgs('Espaces') }, hdr(`  ${TOKEN} `))).ok).toBe(true);
+  });
+
+  it('en-tête présent et faux, p_token bon : refusé (l’en-tête l’emporte)', async () => {
+    expect(await call<Depot>('deposer_fiche', { p_token: TOKEN, ...ficheArgs('Faux') }, hdr('x'.repeat(64)))).toEqual(REFUS);
+    expect(await count()).toBe(0);
+  });
+
+  it('en-tête vide ou blanc, bon p_token : accepté (secours)', async () => {
+    expect((await call<Depot>('deposer_fiche', { p_token: TOKEN, ...ficheArgs('Vide') }, hdr(''))).ok).toBe(true);
+    expect((await call<Depot>('deposer_fiche', { p_token: TOKEN, ...ficheArgs('Blanc') }, hdr('   '))).ok).toBe(true);
+  });
+
+  it('ni en-tête ni p_token : refusé', async () => {
+    expect(await call<Depot>('deposer_fiche', ficheArgs('Rien'), null)).toEqual(REFUS);
+    expect(await call<Depot>('deposer_fiche', ficheArgs('Autres en-têtes'), JSON.stringify({ apikey: 'k' }))).toEqual(REFUS);
+    expect(await count()).toBe(0);
+  });
+
+  it('request.headers illisible (JSON invalide, vide, scalaire, tableau) : retombe sur p_token, sans erreur', async () => {
+    for (const raw of ['{pas du json', '', '   ', '"chaîne"', '42', '["x-depot-token"]', '{"x-depot-token": null}']) {
+      expect((await call<Depot>('deposer_fiche', { p_token: TOKEN, ...ficheArgs(`Illisible ${raw}`) }, raw)).ok, raw).toBe(true);
+      expect(await call<Depot>('deposer_fiche', ficheArgs(`Illisible sans jeton ${raw}`), raw), raw).toEqual(REFUS);
+    }
+  });
+
+  it('arguments manquants avec le bon en-tête : même message qu’avant', async () => {
+    expect(await call<Depot>('deposer_fiche', { p_date: today }, hdr(TOKEN))).toEqual({ ok: false, id: null, errors: ['p_date, p_subject et p_body sont obligatoires'] });
+  });
+
+  it('bilan_fiches avec le jeton dans l’en-tête', async () => {
+    await call<Depot>('deposer_fiche', ficheArgs('Pour le bilan'), hdr(TOKEN));
+    expect(await call('bilan_fiches', { p_date: today }, hdr(TOKEN))).toMatchObject({ ok: true, date: today, total: 1, accepted: 1, rejected: 0 });
+    expect(await call('bilan_fiches', { p_token: TOKEN, p_date: today }, hdr('x'.repeat(64)))).toEqual({ ok: false, errors: ['jeton de dépôt refusé'] });
+    expect(await call('bilan_fiches', { p_date: today }, null)).toEqual({ ok: false, errors: ['jeton de dépôt refusé'] });
+  });
+
+  it('signatures inchangées, sans surcharge ; tous les paramètres ont un défaut ; l’aide privée n’est pas ouverte à anon', async () => {
+    expect(
+      await rows(
+        db,
+        `select p.proname, pg_get_function_identity_arguments(p.oid) as args, p.pronargdefaults as defaults from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.proname in ('deposer_fiche', 'bilan_fiches') order by 1`,
+      ),
+    ).toEqual([
+      { proname: 'bilan_fiches', args: 'p_token text, p_date date', defaults: 2 },
+      { proname: 'deposer_fiche', args: 'p_token text, p_date date, p_subject text, p_body text', defaults: 4 },
+    ]);
+    await expect(asRole(db, 'anon', (tx) => tx.query(`select private.depot_token_from_request('x')`))).rejects.toThrow(/permission denied/);
+    expect(
+      await rows(
+        db,
+        `select has_function_privilege('authenticated', 'private.depot_token_from_request(text)', 'execute') as auth, has_function_privilege('service_role', 'private.depot_token_from_request(text)', 'execute') as svc`,
+      ),
+    ).toEqual([{ auth: false, svc: true }]);
+  });
+});

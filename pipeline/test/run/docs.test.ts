@@ -298,8 +298,14 @@ describe('dépôt Supabase des fiches abonnés (25/12/2026)', () => {
   it('kit de l’agent : point d’appel, en-têtes, corps JSON, réponse, bilan, exemples ; plus d’e-mail sauf en secours', () => {
     const prompt = read('docs/agent-abonnes/PROMPT-agent-abonnes.md');
     expect(prompt).toContain('`POST https://bgpklngqcjdiphqzmtoz.supabase.co/rest/v1/rpc/deposer_fiche`');
-    expect(prompt).toContain('`apikey: <clé publique>` et `Content-Type: application/json`');
+    expect(prompt).toContain('`apikey: <clé publique>`, `Content-Type: application/json` et `X-Depot-Token: <jeton de dépôt>`');
     for (const k of ['"p_token"', '"p_date"', '"p_subject"', '"p_body"']) expect(prompt, k).toContain(k);
+    // Jeton en en-tête (0007_jeton_entete.sql) : voie principale dans les exemples curl et Python, p_token en secours.
+    expect(prompt).toContain('-H "X-Depot-Token: $DEPOT_FICHES_TOKEN"');
+    expect(prompt).toContain('"X-Depot-Token": os.environ["DEPOT_FICHES_TOKEN"]');
+    expect(prompt).not.toContain('"p_token": os.environ');
+    expect(prompt).toMatch(/c'est lui qui compte/);
+    expect(read('docs/setup-supabase.md')).toContain('`0007_jeton_entete.sql`');
     expect(prompt).toContain('rpc/bilan_fiches');
     expect(prompt).toContain('curl -sS -X POST');
     expect(prompt).toContain('import json, os, urllib.request');

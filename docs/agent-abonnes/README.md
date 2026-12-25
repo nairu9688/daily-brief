@@ -9,9 +9,9 @@ Le format de la fiche est **celui que `brief:articles` lit déjà** ([`docs/setu
 | Il a demandé | Réponse |
 |---|---|
 | URL du projet | `https://bgpklngqcjdiphqzmtoz.supabase.co` |
-| « Table » et schéma | Pas d'accès direct aux tables : une seule fonction, `POST /rest/v1/rpc/deposer_fiche`, corps JSON `{"p_token", "p_date", "p_subject", "p_body"}` (prompt, §7). La table privée derrière, `public.fiches_abonnes`, n'est ni lisible ni modifiable avec sa clé. |
+| « Table » et schéma | Pas d'accès direct aux tables : une seule fonction, `POST /rest/v1/rpc/deposer_fiche`, en-tête `X-Depot-Token: <jeton>`, corps JSON `{"p_date", "p_subject", "p_body"}` (`p_token` dans le corps accepté en secours ; prompt, §7). La table privée derrière, `public.fiches_abonnes`, n'est ni lisible ni modifiable avec sa clé. |
 | Mode d'écriture | Un appel par article ; idempotent (même `p_body` pour la même date : une seule fiche, `"duplicate": true`). Réponse `{ok, id, status, duplicate, errors}`. Vérification : `bilan_fiches` (prompt, §7.5). |
-| Type de clé | La **clé publique** (`sb_publishable_…`) en en-tête `apikey`, **plus** un jeton de dépôt (`p_token`). Jamais une clé secrète. |
+| Type de clé | La **clé publique** (`sb_publishable_…`) en en-tête `apikey`, **plus** un jeton de dépôt, en en-tête `X-Depot-Token` (voie principale ; `p_token` dans le corps en secours). Jamais une clé secrète. |
 
 La clé publique et le jeton sont donnés **par Naïm, par le canal sécurisé de l'agent** (variables `SUPABASE_PUBLISHABLE_KEY` et `DEPOT_FICHES_TOKEN`). Le jeton est créé une fois ([`docs/setup-articles.md`](../setup-articles.md), §7) : son clair est rangé dans Vault (`DEPOT_FICHES_TOKEN`), seule son empreinte est dans la base ; il n'est jamais écrit dans `.env` ni dans le dépôt. La clé publique, elle, est livrée avec l'appli web : sans jeton, elle ne permet de déposer aucune fiche. La routine compte la fiche comme texte lu (R1) ; les citations (R5) et les chiffres (R6) du brief ne peuvent donc venir que de la fiche.
 
@@ -25,7 +25,7 @@ La clé publique et le jeton sont donnés **par Naïm, par le canal sécurisé d
 | [`exemple-fiche.md`](exemple-fiche.md) | Un exemple complet, **fictif**, au format exact. |
 | [`valider-fiche.py`](valider-fiche.py) | Contrôle d'un brouillon (Python 3, bibliothèque standard) : objet, en-tête (les mêmes règles que `pipeline/articles/parse.ts`), médias acceptés, taille, sections, citations, chiffres ; puis, avec `--deposer`, dépôt par `deposer_fiche` et réponse affichée ; `--bilan` pour les comptes du jour. Sans ces deux options, aucun accès réseau. |
 
-`pipeline/test/articles/agent-kit.test.ts` garde le kit d'accord avec le dépôt : l'exemple passe `brief:articles`, R5 et R6 ; `valider-fiche.py` rend le même verdict que `brief:articles` sur une trentaine de cas d'en-tête ; sa table des médias est celle de `whitelist.json` et des alias de `articles.json` ; chaque nom de média du prompt est reconnu. `pipeline/test/articles/agent-depot.test.ts` fait déposer l'exemple par le script, devant les vraies fonctions SQL de `supabase/migrations/0006_depot_fiches.sql`. Après un ajout dans `whitelist.json` ou dans `outletAliases`, mettre à jour la table `DOMAINS` / `ALIASES` du script (et, si besoin, la liste du §9 du prompt) : le test le signale.
+`pipeline/test/articles/agent-kit.test.ts` garde le kit d'accord avec le dépôt : l'exemple passe `brief:articles`, R5 et R6 ; `valider-fiche.py` rend le même verdict que `brief:articles` sur une trentaine de cas d'en-tête ; sa table des médias est celle de `whitelist.json` et des alias de `articles.json` ; chaque nom de média du prompt est reconnu. `pipeline/test/articles/agent-depot.test.ts` fait déposer l'exemple par le script, devant les vraies fonctions SQL de `supabase/migrations/0006_depot_fiches.sql` et `0007_jeton_entete.sql` (jeton en en-tête). Après un ajout dans `whitelist.json` ou dans `outletAliases`, mettre à jour la table `DOMAINS` / `ALIASES` du script (et, si besoin, la liste du §9 du prompt) : le test le signale.
 
 ## Donner le kit à l'agent
 

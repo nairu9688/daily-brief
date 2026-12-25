@@ -20,7 +20,8 @@ Options :
 
 Dépôt (--deposer, --bilan) : variables d'environnement DEPOT_FICHES_TOKEN (jeton de dépôt) et
 SUPABASE_PUBLISHABLE_KEY (clé publique sb_publishable_…, jamais une clé secrète), données par Naïm ;
-DEPOT_FICHES_URL remplace l'URL du projet (essais seulement). La réponse JSON est affichée telle quelle.
+DEPOT_FICHES_URL remplace l'URL du projet (essais seulement). Le jeton part dans l'en-tête HTTP
+X-Depot-Token, jamais dans le corps JSON. La réponse JSON est affichée telle quelle.
     python3 valider-fiche.py brouillon.txt --date AAAA-MM-JJ --deposer
     python3 valider-fiche.py --bilan --date AAAA-MM-JJ
 
@@ -885,17 +886,24 @@ def rpc_url(fn):
     return base.rstrip("/") + "/rest/v1/rpc/" + fn
 
 
-def call_rpc(fn, payload):
-    """POST JSON sur une fonction SQL ; renvoie (statut HTTP, corps décodé ou texte)."""
+def call_rpc(fn, payload, depot_token=None):
+    """POST JSON sur une fonction SQL ; renvoie (statut HTTP, corps décodé ou texte).
+
+    Le jeton de dépôt part dans l'en-tête X-Depot-Token (voie principale depuis 0007_jeton_entete.sql),
+    jamais dans le corps : le corps ne contient que p_date, p_subject, p_body.
+    """
     key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
     if not key:
         raise ValueError("SUPABASE_PUBLISHABLE_KEY absente (clé publique sb_publishable_…, donnée par Naïm)")
     if key.startswith("sb_secret_"):
         raise ValueError("SUPABASE_PUBLISHABLE_KEY est une clé secrète : n'utiliser que la clé publique (sb_publishable_…)")
+    headers = {"apikey": key, "Content-Type": "application/json", "Accept": "application/json"}
+    if depot_token:
+        headers["X-Depot-Token"] = depot_token
     req = urllib.request.Request(
         rpc_url(fn),
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"apikey": key, "Content-Type": "application/json", "Accept": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -926,7 +934,7 @@ def deposer(subject, body, date):
     # Corps déposé : le brouillon sans ses lignes vides de tête ni ses blancs de fin (l'en-tête vient en premier).
     body = re.sub(r"^(?:[ \t]*\n)+", "", body).rstrip()
     try:
-        status, data = call_rpc("deposer_fiche", {"p_token": token(), "p_date": date, "p_subject": subject, "p_body": body})
+        status, data = call_rpc("deposer_fiche", {"p_date": date, "p_subject": subject, "p_body": body}, depot_token=token())
     except (ValueError, OSError) as e:
         print("dépôt impossible : %s" % e)
         return 2
@@ -938,7 +946,7 @@ def deposer(subject, body, date):
 
 def bilan(date):
     try:
-        status, data = call_rpc("bilan_fiches", {"p_token": token(), "p_date": date})
+        status, data = call_rpc("bilan_fiches", {"p_date": date}, depot_token=token())
     except (ValueError, OSError) as e:
         print("bilan impossible : %s" % e)
         return 2

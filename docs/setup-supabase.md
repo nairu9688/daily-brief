@@ -26,15 +26,18 @@ Les migrations sont dans `supabase/migrations/` et s'appliquent **dans l'ordre d
 | `0004_files.sql` | Dépôts Drive en attente (prise en charge, abandon, expiration) et fonctions de la purge des MP3 |
 | `0005_public_read.sql` | Lecture publique (rôle `anon`) des six tables de contenu et des fichiers des buckets `audio` et `pdf` ; `runs`, `drive_pending` et les écritures restent à l'adresse autorisée |
 | `0006_depot_fiches.sql` | Dépôt des fiches abonnés par l'agent externe : table **privée** `fiches_abonnes` (RLS, aucun droit pour `anon` ni `authenticated`), fonctions `deposer_fiche` et `bilan_fiches` (exécutables avec la clé publique, gardées par un jeton de dépôt), `fiches_du_jour` (clé service, lue par `brief:articles`) |
+| `0007_jeton_entete.sql` | Jeton de dépôt accepté aussi dans l'en-tête HTTP `X-Depot-Token` (voie principale ; `p_token` dans le corps reste un secours, l'en-tête l'emporte s'il est présent) ; mêmes signatures pour `deposer_fiche` et `bilan_fiches`, paramètres `default null` ; aide `private.depot_token_from_request` (pas de droit pour `anon`) |
 
 Deux façons de faire :
 
 - **Par le connecteur Supabase** : demander à Claude d'appliquer chaque fichier, un par un, avec l'outil de migration du connecteur.
-- **À la main** : dans le tableau de bord, ouvrir *SQL Editor*, coller le contenu de `0001_init.sql`, exécuter, puis recommencer avec les cinq autres.
+- **À la main** : dans le tableau de bord, ouvrir *SQL Editor*, coller le contenu de `0001_init.sql`, exécuter, puis recommencer avec les six autres.
 
 **Projet déjà en place (0001 à 0004 appliquées).** Appliquer seulement `0005_public_read.sql`. Aucun redéploiement de l'appli n'est nécessaire pour la base ; l'appli publique, elle, demande le nouveau déploiement (`docs/setup-web.md`).
 
 **Projet déjà en place (0001 à 0005 appliquées).** Appliquer seulement `0006_depot_fiches.sql`, puis créer le jeton de dépôt ([setup-articles.md](setup-articles.md), §7) : sans jeton, `deposer_fiche` refuse tout. Rien à redéployer : ni l'appli ni la routine ne changent de secret (le pipeline relit les fiches avec la clé service de `.env`).
+
+**Projet déjà en place (0001 à 0006 appliquées).** Appliquer seulement `0007_jeton_entete.sql`. Le jeton ne change pas ; l'agent peut aussitôt l'envoyer dans l'en-tête `X-Depot-Token` (les appels avec `p_token` dans le corps marchent toujours). `0006_depot_fiches.sql` porte maintenant les mêmes `default null`, pour rester rejouable après 0007 (Postgres refuse de retirer un défaut) : la rejouer seule ramènerait la lecture du jeton au seul `p_token`, il faut donc toujours rejouer 0007 après elle.
 
 **Droits d'exécution par défaut.** `0001_init.sql` retire à `PUBLIC` le droit d'exécuter les fonctions créées plus tard par le rôle qui l'applique (`alter default privileges revoke execute on functions from public`, sans limite de schéma). Une limite à `public` et `private` ne suffit pas : le droit d'exécution de `PUBLIC` est un droit par défaut global de Postgres, qu'une règle limitée à un schéma ne retire pas (vérifié par le test « une fonction ajoutée plus tard dans public n'est exécutable par personne par défaut »). Effet : une fonction créée plus tard par ce rôle, y compris par une extension activée après coup, n'est pas exécutable par `PUBLIC` et doit recevoir un `grant execute` explicite.
 
