@@ -42,9 +42,23 @@ export type WrittenArticle = {
   url: string;
 };
 
+/**
+ * Origine des fiches : `gmail` (messages enregistrés par la routine dans `articles/gmail/`, garde anti-usurpation
+ * `in:sent` + expéditeur + SENT) ou `supabase` (dépôts de l'agent dans `public.fiches_abonnes`, relus par
+ * brief:articles dans `articles/supabase/` ; le jeton de dépôt tient le rôle de `in:sent`).
+ */
+export type ArticlesOrigin = 'gmail' | 'supabase';
+
+/** Message à lire, fourni en mémoire (dépôts Supabase en essai à blanc) au lieu d'un fichier du dossier de l'origine. */
+export type InlineMessage = { file: string; data: unknown };
+
 export type ArticlesReport = {
   date: string;
   generatedAt: string;
+  /** Origine des fiches et sa garde : jeton de dépôt (supabase) ou `in:sent` (gmail). */
+  origin: ArticlesOrigin;
+  /** Dépôts Supabase du jour (null pour Gmail) : fiches acceptées relues, dépôts refusés par deposer_fiche. */
+  deposits: { accepted: number; rejected: number } | null;
   /** Interrupteur effectif : mode abonnés, ou `enabled` de articles.json en mode classique. */
   enabled: boolean;
   /** Mode des sources (pipeline/config/sources.json). */
@@ -62,7 +76,21 @@ export type ArticlesReport = {
   issues: ArticlesIssue[];
 };
 
-export type RunArticlesOptions = { outDir: string; date: string; configPath?: string; sourcesPath?: string; whitelistPath?: string; dryRun?: boolean; now?: Date };
+export type RunArticlesOptions = {
+  outDir: string;
+  date: string;
+  configPath?: string;
+  sourcesPath?: string;
+  whitelistPath?: string;
+  dryRun?: boolean;
+  now?: Date;
+  /** Origine des fiches (défaut : gmail) : dossier `articles/<origine>/`. */
+  origin?: ArticlesOrigin;
+  /** Messages en mémoire : remplacent la lecture du dossier de l'origine. */
+  messages?: InlineMessage[];
+  /** Ce qu'a constaté l'étape précédente (relève Supabase) : avertissements, erreurs, dépôts ; `fatal` force le code 2. */
+  prelude?: { issues: ArticlesIssue[]; deposits?: { accepted: number; rejected: number } | null; fatal?: boolean };
+};
 
 const fold = (s: string) => s.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -118,9 +146,11 @@ export function formatIndex(date: string, rows: { file: string; edition: Lang; r
 }
 
 /**
- * `brief:articles` : convertit mécaniquement les articles que Naïm s'est envoyés (`out/<date>/articles/gmail/*.json`,
- * enregistrés par la routine) en `out/<date>/articles/<nn>-<média>.md`, que brief:verify compte comme lus (R1)
- * quand l'interrupteur de articles.json est à `true`. Interrupteur à `false` : rien n'est écrit (rapport seulement) ;
+ * `brief:articles` : convertit mécaniquement les fiches de l'agent abonné en `out/<date>/articles/<nn>-<média>.md`,
+ * que brief:verify compte comme lues (R1). Origine `gmail` : messages que Naïm s'est envoyés, enregistrés par la
+ * routine dans `out/<date>/articles/gmail/*.json` ; origine `supabase` : dépôts relus par `runArticlesFromSupabase`
+ * (supabase-source.ts) dans `out/<date>/articles/supabase/*.json`, même forme, même contrôle. Lues en mode abonnés,
+ * ou quand l'interrupteur de articles.json est à `true`. Interrupteur à `false` : rien n'est écrit (rapport seulement) ;
  * `dryRun` lit et contrôle tout sans rien écrire, interrupteur ou non. Code 0 (même sans message), 2 si la date
  * ou la configuration est inutilisable.
  */
@@ -130,6 +160,8 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
   const report: ArticlesReport = {
     date: opts.date,
     generatedAt: now.toISOString(),
+    origin: opts.origin ?? 'gmail',
+    deposits: opts.prelude?.deposits ?? null,
     enabled: false,
     mode: 'classique',
     dryRun,
@@ -142,12 +174,15 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
     issues: [],
   };
   const issue = (level: ArticlesIssue['level'], message: string) => report.issues.push({ level, message });
+  for (const i of opts.prelude?.issues ?? []) report.issues.push(i);
+  const fatal = opts.prelude?.fatal === true;
   if (!IsoDateSchema.safeParse(opts.date).success) {
     issue('error', `date incorrecte : « ${opts.date} »`);
     return { exitCode: 2, report };
   }
   const dir = join(opts.outDir, opts.date, 'articles');
-  const finish = (exitCode: 0 | 2) => {
+  const finish = (code: 0 | 2) => {
+    const exitCode: 0 | 2 = fatal ? 2 : code;
     report.exitCode = exitCode;
     if (dryRun) return { exitCode, report };
     try {
@@ -191,8 +226,11 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
     }
   }
 
-  const gmailDir = join(dir, 'gmail');
-  const files = existsSync(gmailDir) ? readdirSync(gmailDir).filter((f) => f.endsWith('.json')).sort() : [];
+  const origin = report.origin;
+  const supabase = origin === 'supabase';
+  const sourceDir = join(dir, origin);
+  const inline = opts.messages ? new Map(opts.messages.map((m) => [m.file, m.data])) : null;
+  const files = inline ? [...inline.keys()].sort() : existsSync(sourceDir) ? readdirSync(sourceDir).filter((f) => f.endsWith('.json')).sort() : [];
   const writeIndex = (rows: Parameters<typeof formatIndex>[1]) => {
     if (dryRun) return;
     try {
@@ -203,7 +241,7 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
     }
   };
   if (files.length === 0) {
-    issue('warning', 'aucun article enregistré : brief rédigé sans article abonné');
+    issue('warning', supabase ? 'aucune fiche déposée dans Supabase pour ce jour : brief rédigé sans article abonné' : 'aucun article enregistré : brief rédigé sans article abonné');
     writeIndex([]);
     return finish(0);
   }
@@ -215,11 +253,12 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
   const candidates: Kept[] = [];
   for (const file of files) {
     try {
-      if (statSync(join(gmailDir, file)).size > MAX_MESSAGE_BYTES) {
+      const raw = inline ? JSON.stringify(inline.get(file)) : null;
+      if ((raw !== null ? Buffer.byteLength(raw) : statSync(join(sourceDir, file)).size) > MAX_MESSAGE_BYTES) {
         skip(file, `message trop lourd (plus de ${MAX_MESSAGE_BYTES} octets)`);
         continue;
       }
-      const parsed = GmailArticleSchema.safeParse(JSON.parse(readFileSync(join(gmailDir, file), 'utf8')));
+      const parsed = GmailArticleSchema.safeParse(JSON.parse(raw ?? readFileSync(join(sourceDir, file), 'utf8')));
       if (!parsed.success) {
         skip(file, `message illisible : ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join(' ; ')}`);
         continue;
@@ -252,8 +291,9 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
         continue;
       }
       const { header } = text;
-      // Lignes repliées par le client mail recollées (citation et orateur sur une même ligne, R5).
-      const body = unwrapMailLines(text.body);
+      // Lignes repliées par le client mail recollées (citation et orateur sur une même ligne, R5). Un dépôt
+      // Supabase n'est passé par aucun client mail : son texte est gardé tel quel.
+      const body = supabase ? text.body : unwrapMailLines(text.body);
       if (header.date > opts.date) {
         skip(file, `article daté du ${header.date} (après le brief du ${opts.date})`);
         continue;

@@ -578,5 +578,34 @@ describe('brief:articles (CLI)', () => {
     expect(r.stdout).toContain(`brief:articles ${DAY}`);
     expect(r.stdout).toContain('1 fiche(s) écrite(s)');
     expect(r.stdout).toContain('FR : 1 (pol 1)');
+    expect(r.stdout).toContain('origine : Gmail');
+  });
+
+  it('origine : Supabase par défaut en mode abonnés (sans configuration : code 2), Gmail en mode classique ou avec --from-gmail-dir', () => {
+    const { outDir, configPath } = day([msg('m1')]);
+    const ab = sources(outDir, 'abonnes');
+    const base = ['--date', DAY, '--out', outDir, '--config', configPath];
+    const sup = runCli('pipeline/articles/cli.ts', [...base, '--sources', ab]);
+    expect(sup.status).toBe(2);
+    expect(sup.stdout).toContain('origine : dépôts Supabase (garde : jeton de dépôt)');
+    expect(sup.stdout).toContain('[error] Supabase indisponible (SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY absente)');
+    expect(JSON.parse(readFileSync(join(outDir, DAY, 'articles-report.json'), 'utf8'))).toMatchObject({ origin: 'supabase', exitCode: 2 });
+    const gm = runCli('pipeline/articles/cli.ts', [...base, '--sources', ab, '--from-gmail-dir']);
+    expect(gm.status).toBe(0);
+    expect(gm.stdout).toContain('origine : Gmail');
+    expect(gm.stdout).toContain('1 fiche(s) écrite(s)');
+    expect(runCli('pipeline/articles/cli.ts', [...base, '--sources', sources(outDir, 'classique'), '--from-supabase']).status).toBe(2);
+    const both = runCli('pipeline/articles/cli.ts', [...base, '--from-supabase', '--from-gmail-dir']);
+    expect(both.status).toBe(2);
+    expect(both.stderr).toContain('choisir l’un ou l’autre');
+  });
+
+  it('SUPABASE_URL invalide : code 2, la clé service n’est jamais affichée', () => {
+    const { outDir, configPath } = day([]);
+    const key = 'cle-service-de-test-1234567890';
+    const r = runCli('pipeline/articles/cli.ts', ['--date', DAY, '--out', outDir, '--config', configPath, '--from-supabase'], { SUPABASE_URL: 'http://exemple.fr', SUPABASE_SERVICE_ROLE_KEY: key });
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/Supabase indisponible \(SUPABASE_URL invalide/);
+    expect(r.stdout + r.stderr).not.toContain(key);
   });
 });
