@@ -243,3 +243,28 @@ describe('articles abonnés (20/12/2026)', () => {
     expect(read('docs/superpowers/plans/2026-12-20-articles-abonnes.md')).toContain('## Écarts');
   });
 });
+
+describe('mode abonnés (25/12/2026)', () => {
+  const routine = read('ROUTINE.md');
+  const prompt = read('pipeline/editorial/PROMPT.md');
+
+  it('ROUTINE.md : les deux modes, le mode lu par brief:sources avant tout, newsletters conditionnelles, fiches avant la rédaction', () => {
+    expect(routine).toContain('npm run brief:sources -- --status');
+    expect(routine).toContain('« mode des sources : abonnés »');
+    expect(routine).toMatch(/\| `classique` \(livré\) \| `abonnes` \|/);
+    expect(routine).toMatch(/En mode abonnés, saute toute cette étape : ne cherche aucune newsletter et ne lance pas `brief:newsletters`/);
+    expect(routine).toContain('aucune fiche abonnés reçue');
+    const order = ['brief:sources -- --status', 'env:check', 'brief:collect', 'brief:articles -- --date D', 'brief:verify'].map((c) => routine.indexOf(`npm run ${c}`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(routine.indexOf('articles/index.md')).toBeLessThan(routine.indexOf('npm run brief:verify'));
+  });
+
+  it('PROMPT.md : l’index des fiches d’abord, puis seulement les fiches retenues ; URL stables e-sidoc et Cafeyn', () => {
+    expect(prompt).toContain('`articles/index.md`');
+    expect(prompt).toMatch(/Lis d'abord `articles\/index\.md`/);
+    expect(prompt).toMatch(/\?esidoc=/);
+    expect(prompt).toMatch(/\?cafeyn=/);
+  });
+});
+
