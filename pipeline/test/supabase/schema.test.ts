@@ -17,13 +17,13 @@ const insertEdition = (date: string, lang: string) =>
 const count = async (table: string) => (await rows<{ n: number }>(db, `select count(*)::int as n from public.${table}`))[0].n;
 
 describe('migrations Supabase', () => {
-  it('crée les huit tables du §6.2, toutes sous RLS', async () => {
+  it('crée les huit tables du §6.2 et fiches_abonnes (0006), toutes sous RLS', async () => {
     const t = await rows<{ relname: string; relrowsecurity: boolean }>(
       db,
       `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind = 'r' order by 1`,
     );
-    expect(t.map((r) => r.relname)).toEqual(['drive_pending', 'editions', 'runs', 'sources', 'stories', 'thread_events', 'threads', 'vocab_items']);
+    expect(t.map((r) => r.relname)).toEqual(['drive_pending', 'editions', 'fiches_abonnes', 'runs', 'sources', 'stories', 'thread_events', 'threads', 'vocab_items']);
     expect(t.every((r) => r.relrowsecurity)).toBe(true);
   });
 
@@ -50,7 +50,7 @@ describe('migrations Supabase', () => {
     }
   });
 
-  it('aucun droit par défaut : anon ne lit que les six tables de contenu, n’écrit nulle part, et aucune fonction de public n’est exécutable par anon ou authenticated', async () => {
+  it('aucun droit par défaut : anon ne lit que les six tables de contenu, n’écrit nulle part, et seules deposer_fiche et bilan_fiches (0006) sont exécutables par anon ou authenticated', async () => {
     const tables = await rows<{ relname: string; anon_read: boolean; anon_write: boolean; authenticated_write: boolean }>(
       db,
       `select c.relname, has_table_privilege('anon', c.oid, 'select') as anon_read,
@@ -66,14 +66,15 @@ describe('migrations Supabase', () => {
     expect(
       await rows(db, `select table_name, column_name from information_schema.column_privileges where table_schema = 'public' and grantee = 'anon' and privilege_type <> 'SELECT'`),
     ).toEqual([]);
-    // Fonctions de public volontairement exécutables par anon ou authenticated : aucune (clé service seulement).
-    const INTENDED: string[] = [];
+    // Fonctions de public volontairement exécutables par anon ou authenticated : seulement le dépôt des fiches
+    // abonnés (0006_depot_fiches.sql), gardé par un jeton ; toutes les autres sont réservées à la clé service.
+    const INTENDED = ['bilan_fiches', 'deposer_fiche'];
     const fns = await rows<{ proname: string }>(
       db,
       `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) order by 1`,
     );
-    expect(fns.map((f) => f.proname).filter((f) => !INTENDED.includes(f))).toEqual([]);
+    expect(fns.map((f) => f.proname)).toEqual(INTENDED);
   });
 
   it('une fonction ajoutée plus tard dans public n’est exécutable par personne par défaut', async () => {
