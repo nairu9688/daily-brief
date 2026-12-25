@@ -74,6 +74,36 @@ const noSecret = (text: string) => {
 };
 
 describe('runCollect', () => {
+  it('mode abonnés : aucun appel à Exa, Webz, Google News, GDELT ni TheNewsAPI, même avec les clés ; seuls les flux RSS de secours', async () => {
+    const { outDir, dayDir, run } = setup(TNA);
+    const sourcesPath = join(outDir, 'sources.json');
+    const backup = ['https://fr.euronews.com/rss', 'https://www.sudradio.fr/feed', 'https://exemple.invalid/hors-feeds.xml'];
+    writeFileSync(sourcesPath, JSON.stringify({ mode: 'abonnes', abonnes: { rssBackup: backup } }));
+    const net = network();
+    const r = await run(net.fetch, KEYS, DAY, { sourcesPath });
+    expect(r.exitCode).toBe(0);
+    for (const base of [THENEWSAPI_BASE, EXA_SEARCH, WEBZ_LITE, GOOGLE_NEWS_RSS, GDELT_DOC]) expect(net.calls.some((c) => c.url.startsWith(base)), base).toBe(false);
+    const feedCalls = net.calls.filter((c) => /rss|feed/.test(c.url)).map((c) => c.url);
+    expect(feedCalls.sort()).toEqual(['https://fr.euronews.com/rss', 'https://www.sudradio.fr/feed']);
+    expect(r.report).toMatchObject({ mode: 'abonnes', primary: 'rss', degraded: false, sources: { thenewsapi: { used: false }, exa: { used: false }, webz: { used: false }, googlenews: { used: false }, gdelt: { used: false }, rss: { used: true } } });
+    expect(r.report.issues.map((i) => i.message)).toContain('mode abonnés : flux de secours absent de feeds.json, ignoré : https://exemple.invalid/hors-feeds.xml');
+    expect(r.report.issues.some((i) => /EXA_API_KEY|WEBZ_TOKEN|THENEWSAPI_KEY/.test(i.message))).toBe(false);
+    expect(existsSync(join(dayDir, 'raw.json'))).toBe(true);
+    // Sans clé : pas d'avertissement non plus.
+    const again = await run(network().fetch, {}, DAY, { sourcesPath });
+    expect(again.report.issues.some((i) => /EXA_API_KEY|WEBZ_TOKEN|THENEWSAPI_KEY/.test(i.message))).toBe(false);
+  });
+
+  it('mode classique explicite (sources.json) : comportement d’avant, le rapport dit le mode', async () => {
+    const { outDir, run } = setup();
+    const sourcesPath = join(outDir, 'sources.json');
+    writeFileSync(sourcesPath, JSON.stringify({ mode: 'classique', abonnes: { rssBackup: ['https://fr.euronews.com/rss'] } }));
+    const net = network();
+    const r = await run(net.fetch, { exa: KEYS.exa, webz: KEYS.webz }, DAY, { sourcesPath });
+    expect(r.report).toMatchObject({ mode: 'classique', primary: 'googlenews' });
+    expect(net.calls.some((c) => c.url.startsWith(GOOGLE_NEWS_RSS))).toBe(true);
+  });
+
   it('configuration du 20/12/2026 : Google News principale, GDELT et Exa, sans aucun appel à TheNewsAPI ni avertissement sur sa clé', async () => {
     const { dayDir, run } = setup();
     const net = network();

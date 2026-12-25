@@ -25,8 +25,9 @@ try {
     rubriquesPath: path('../editorial/rubriques.json'),
     feedsPath: path('../config/feeds.json'),
     whitelistPath: path('../config/whitelist.json'),
+    sourcesPath: path('../config/sources.json'),
   });
-  console.log(`brief:collect ${date}`);
+  console.log(`brief:collect ${date}${report.mode === 'abonnes' ? ' · mode abonnés (Exa, Webz, Google News, GDELT et TheNewsAPI coupés ; flux RSS de secours seulement)' : ''}`);
   // Un message de source qui commence déjà par son nom (« rss https://… ») ne le répète pas.
   for (const i of report.issues) console.log(`[${i.level}]${i.source && !i.message.startsWith(`${i.source} `) ? ' ' + i.source : ''} ${i.message}`);
   if (!started) process.exit(exitCode);

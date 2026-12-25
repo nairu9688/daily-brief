@@ -22,7 +22,8 @@ function report<T extends z.ZodType>(dayDir: string, name: string, date: string,
 const Base = { date: z.string(), exitCode: z.number().int() };
 const Issues = z.array(z.object({ level: z.string(), lang: z.string().optional(), message: z.string() })).catch([]).default([]);
 const Context = z.object(Base);
-const Collect = z.object({ ...Base, degraded: z.boolean(), perLang: z.record(z.string(), z.object({ light: z.boolean() })), issues: Issues });
+const Collect = z.object({ ...Base, degraded: z.boolean(), mode: z.enum(['classique', 'abonnes']).catch('classique').default('classique'), perLang: z.record(z.string(), z.object({ light: z.boolean() })), issues: Issues });
+const Articles = z.object({ ...Base, written: z.array(z.object({ edition: z.string().optional(), complete: z.boolean().optional() }).passthrough()).catch([]) });
 const Newsletters = z.object({ ...Base, written: z.array(z.unknown()) });
 const Verify = z.object({ ...Base, editions: z.array(z.object({ lang: z.string(), written: z.boolean() })) });
 const Audio = z.object({ ...Base, status: z.enum(['ok', 'degraded', 'disabled', 'failed', 'invalid']), issues: Issues });
@@ -99,6 +100,9 @@ export function buildNotification(dayDir: string, date: string, opts: { dryRun?:
   const context = report(dayDir, 'context-report.json', date, Context);
   const collect = report(dayDir, 'collect-report.json', date, Collect);
   const newsletters = report(dayDir, 'newsletters-report.json', date, Newsletters);
+  const articles = report(dayDir, 'articles-report.json', date, Articles);
+  // Mode abonnés : newsletters sautées, fiches abonnés source principale (pipeline/config/sources.json).
+  const abonnes = collect?.mode === 'abonnes';
   const verify = report(dayDir, 'verify-report.json', date, Verify);
   const audio = report(dayDir, 'audio-report.json', date, Audio);
   const render = report(dayDir, 'render-report.json', date, Render);
@@ -110,9 +114,13 @@ export function buildNotification(dayDir: string, date: string, opts: { dryRun?:
     const errors = bounded(collect.issues.filter((i) => i.level === 'error').map((i) => i.message), secrets);
     notes.push(errors.length ? `collecte dégradée : ${errors.join(' ; ')}` : 'collecte dégradée');
   }
-  const light = LANGS.filter((l) => collect?.perLang[l]?.light);
+  // En mode abonnés, une édition n'est allégée que si les flux de secours sont maigres et qu'aucune fiche complète ne la nourrit.
+  const fed = (l: Lang) => abonnes && (articles?.written ?? []).some((w) => w.edition === l && w.complete !== false);
+  const light = LANGS.filter((l) => collect?.perLang[l]?.light && !fed(l));
   if (light.length) notes.push(`édition allégée : ${light.map((l) => l.toUpperCase()).join(', ')}`);
-  if (!newsletters || newsletters.exitCode !== 0) notes.push('newsletters non lues');
+  if (abonnes) {
+    if (!articles || articles.written.length === 0) notes.push('aucune fiche abonnés reçue');
+  } else if (!newsletters || newsletters.exitCode !== 0) notes.push('newsletters non lues');
   else if (newsletters.written.length === 0) notes.push('aucune newsletter');
   if (!audio) notes.push('audio non lancé');
   else if (audio.status === 'invalid' && audio.issues.some((i) => i.message.startsWith(STALE_AUDIO))) notes.push(`audio : ${STALE_AUDIO}, éditions sans lecteur`);

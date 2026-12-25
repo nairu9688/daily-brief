@@ -33,6 +33,19 @@ describe('checkEnvFile', () => {
     expect(kept.lines.join('\n')).not.toMatch(/TEMOIN|inconnue/);
   });
 
+  it('mode abonnés : EXA_API_KEY et WEBZ_TOKEN facultatives (information seulement) ; mode classique : avertissement', () => {
+    const path = envFile(`SUPABASE_URL=https://abcdefgh.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\n`);
+    const ab = checkEnvFile(path, { mode: 'abonnes' });
+    expect(ab.exitCode).toBe(0);
+    expect(ab.lines).toContain('info EXA_API_KEY : absente (facultative en mode abonnés : Exa et Webz coupés, pipeline/config/sources.json)');
+    expect(ab.lines).toContain('info WEBZ_TOKEN : absente (facultative en mode abonnés : Exa et Webz coupés, pipeline/config/sources.json)');
+    expect(ab.lines.filter((l) => /EXA_API_KEY|WEBZ_TOKEN/.test(l) && l.startsWith('avertissement'))).toEqual([]);
+    const cl = checkEnvFile(path);
+    expect(cl.lines).toContain('avertissement EXA_API_KEY : absente');
+    const cli = runCli('pipeline/run/env-check-cli.ts', ['.env'], {}, { files: { '.env': `SUPABASE_URL=https://abcdefgh.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\n` } });
+    expect(cli.stdout).toContain('avertissement EXA_API_KEY : absente');
+  });
+
   it('PEXELS_API_KEY n’est plus attendue : signalée comme retirée, jamais comme manquante', () => {
     const absent = checkEnvFile(envFile(`SUPABASE_URL=https://abcdefgh.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${SECRET}\n`));
     expect(absent.lines.join('\n')).not.toMatch(/PEXELS/);

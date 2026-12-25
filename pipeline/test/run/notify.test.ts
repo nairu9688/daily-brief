@@ -55,6 +55,30 @@ describe('buildNotification', () => {
   });
 });
 
+describe('buildNotification : mode abonnés (25/12/2026)', () => {
+  const abonnes = (articles: Record<string, unknown> | null, light = false) => {
+    const reports = stepReports();
+    const collect = JSON.parse(reports['collect-report.json']);
+    collect.degraded = false;
+    collect.mode = 'abonnes';
+    collect.perLang.es.light = light;
+    const extra: Record<string, string> = { ...reports, 'collect-report.json': JSON.stringify(collect), 'publish-report.json': publishReport(['fr', 'en', 'es']) };
+    if (articles) extra['articles-report.json'] = JSON.stringify({ date: DAY, exitCode: 0, mode: 'abonnes', written: [], counts: { fr: 0, en: 0, es: 0 }, ...articles });
+    return makeDay({ audio: ['fr', 'en', 'es'], extra }).dayDir;
+  };
+
+  it('aucune fiche reçue : la notification le dit ; pas de note sur les newsletters (sautées)', () => {
+    expect(buildNotification(abonnes({}), DAY).message).toBe('Brief du jour prêt : 10 sujets, 23 médias (aucune fiche abonnés reçue)');
+    expect(buildNotification(abonnes(null), DAY).notes).toEqual(['aucune fiche abonnés reçue']);
+  });
+
+  it('fiches reçues : pas de note ; « édition allégée » seulement pour une édition sans fiche complète', () => {
+    const w = (edition: string, complete = true) => ({ file: 'x.md', edition, complete });
+    expect(buildNotification(abonnes({ written: [w('fr'), w('es')], counts: { fr: 1, en: 0, es: 1 } }, true), DAY).notes).toEqual([]);
+    expect(buildNotification(abonnes({ written: [w('fr'), w('es', false)], counts: { fr: 1, en: 0, es: 1 } }, true), DAY).notes).toEqual(['édition allégée : ES']);
+  });
+});
+
 describe('buildNotification : médias comptés par clé normalisée (20/11/2026)', () => {
   /** Toutes les sources des trois éditions remplacées par ces URL et ces noms. */
   const only = (sources: [string, string][]) => (e: Edition) => {

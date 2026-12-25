@@ -1,10 +1,16 @@
 import { parseArgs } from 'node:util';
 import { parisToday } from '../lib/date';
+import { sourcesMode } from '../lib/sources-mode';
 import { runNewsletters } from './run-newsletters';
 
 try {
-  const { values } = parseArgs({ options: { date: { type: 'string' }, out: { type: 'string', default: 'out' } } });
+  const { values } = parseArgs({ options: { date: { type: 'string' }, out: { type: 'string', default: 'out' }, sources: { type: 'string' } } });
   const date = values.date ?? parisToday();
+  // Mode abonnés (pipeline/config/sources.json) : l'étape newsletters est sautée, rien n'est lu ni écrit.
+  if (sourcesMode(values.sources).mode === 'abonnes') {
+    console.log(`brief:newsletters ${date} : mode abonnés, étape sautée (rien n’est écrit)`);
+    process.exit(0);
+  }
   const { exitCode, report } = runNewsletters({ outDir: values.out!, date });
   console.log(`brief:newsletters ${date}`);
   for (const i of report.issues) console.log(`[${i.level}] ${i.message}`);

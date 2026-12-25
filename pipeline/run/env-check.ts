@@ -1,10 +1,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import type { SourceMode } from '../lib/sources-mode';
 
 /** Variables sans lesquelles `brief:context` et `brief:publish` sortent avec le code 2. */
 export const REQUIRED_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
 /** Variables dont l'absence dégrade le brief (source, audio ou Drive coupés), sans le bloquer. */
 export const OPTIONAL_ENV = ['EXA_API_KEY', 'WEBZ_TOKEN', 'GOOGLE_TTS_API_KEY', 'APPS_SCRIPT_URL', 'APPS_SCRIPT_TOKEN'] as const;
+/** Clés des sources coupées en mode abonnés (pipeline/config/sources.json) : information seulement dans ce mode. */
+export const ABONNES_DORMANT_ENV = new Set<string>(['EXA_API_KEY', 'WEBZ_TOKEN']);
+const ABONNES_WHY = 'facultative en mode abonnés : Exa et Webz coupés, pipeline/config/sources.json';
 /** Variables d'une source désactivée : leur absence n'est pas un avertissement (TheNewsAPI, arrêtée le 20/12/2026, peut être réactivée). */
 export const DORMANT_ENV: Record<string, string> = {
   THENEWSAPI_KEY: 'facultative : TheNewsAPI est désactivée dans pipeline/config/collect.json',
@@ -27,7 +31,7 @@ export type EnvCheck = {
  * `npm run env:check` : contrôle le `.env` écrit par la routine (pipeline/run/env-from-vault.md)
  * sans jamais afficher une valeur. Code 0 si les variables obligatoires sont là, 2 sinon.
  */
-export function checkEnvFile(path = '.env'): EnvCheck {
+export function checkEnvFile(path = '.env', opts: { mode?: SourceMode } = {}): EnvCheck {
   if (!existsSync(path)) return { exitCode: 2, lines: [`${path} absent : suivre pipeline/run/env-from-vault.md`] };
   let vars: Record<string, string>;
   let text: string;
@@ -47,7 +51,8 @@ export function checkEnvFile(path = '.env'): EnvCheck {
   }
   for (const name of OPTIONAL_ENV) {
     const s = state(name);
-    lines.push(`${s === 'présente' ? 'ok ' : 'avertissement'} ${name} : ${s}`);
+    if (opts.mode === 'abonnes' && ABONNES_DORMANT_ENV.has(name)) lines.push(`${s === 'présente' ? 'ok ' : 'info'} ${name} : ${s} (${ABONNES_WHY})`);
+    else lines.push(`${s === 'présente' ? 'ok ' : 'avertissement'} ${name} : ${s}`);
   }
   for (const [name, why] of Object.entries(DORMANT_ENV)) {
     const s = state(name);

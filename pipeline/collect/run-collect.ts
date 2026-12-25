@@ -16,6 +16,7 @@ import { collectGoogleNewsItems, resolveGoogleNews, type GoogleNewsItem, type Go
 import { fillFullTexts, type FullTextStats } from './fulltext';
 import { messageOf, type HttpFetch } from './http';
 import { redactText, stripSecrets } from '../lib/redact';
+import { sourcesMode, type SourceMode } from '../lib/sources-mode';
 import { collectRss, loadFeeds } from './rss';
 import { loadRubriques } from './rubriques';
 import { collectTheNewsApi } from './thenewsapi';
@@ -40,6 +41,11 @@ export type RunCollectOptions = {
   deadlineMs?: number;
   /** Attente entre deux requêtes GDELT (`setTimeout` par défaut) ; remplaçable dans les tests. */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Mode des sources (pipeline/config/sources.json). Sans chemin : mode classique. En mode abonnés, Exa, Webz,
+   * Google News, GDELT et TheNewsAPI ne sont jamais appelés ; seuls les flux RSS de `abonnes.rssBackup` sont lus.
+   */
+  sourcesPath?: string;
 };
 
 export type CollectIssue = { level: 'error' | 'warning'; source?: SourceName; message: string };
@@ -58,7 +64,9 @@ export type CollectReport = {
    * coupée n'est qu'un avertissement : sa limite de débit vaut pour l'adresse de sortie, partagée, et ne dit rien de la collecte.
    * La routine continue, mais le signale dans sa notification finale. */
   degraded: boolean;
-  primary: CollectConfig['primary'] | null;
+  /** Mode des sources : en mode abonnés, la découverte principale est le petit lot de flux RSS de secours. */
+  mode: SourceMode;
+  primary: CollectConfig['primary'] | 'rss' | null;
   articles: number;
   groups: number;
   perLang: Record<Lang, { articles: number; fullTexts: number; light: boolean }>;
@@ -98,6 +106,7 @@ function emptyReport(date: string, now: Date): CollectReport {
     generatedAt: now.toISOString(),
     exitCode: 2,
     degraded: false,
+    mode: 'classique',
     primary: null,
     articles: 0,
     groups: 0,
@@ -216,15 +225,32 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
       issue('error', `configuration illisible : ${messageOf(e)}`);
       return finish(null);
     }
-    report.primary = config.primary;
+    // Mode abonnés : les fiches de l'agent abonné sont la source principale ; ici, rien de payant ni d'instable.
+    let primary: CollectConfig['primary'] | 'rss' = config.primary;
+    let paidApis = true;
+    if (opts.sourcesPath) {
+      const s = sourcesMode(opts.sourcesPath);
+      if (s.error) issue('warning', `sources.json illisible, mode classique : ${s.error}`);
+      report.mode = s.mode;
+      if (s.mode === 'abonnes') {
+        const backup = s.config!.abonnes.rssBackup;
+        for (const u of backup) if (!feeds.some((f) => f.url === u)) issue('warning', `mode abonnés : flux de secours absent de feeds.json, ignoré : ${u}`);
+        feeds = feeds.filter((f) => backup.includes(f.url));
+        config = { ...config, thenewsapi: { ...config.thenewsapi, enabled: false }, googlenews: { ...config.googlenews, enabled: false }, gdelt: { ...config.gdelt, enabled: false } };
+        ctx = { ...ctx, config };
+        primary = 'rss';
+        paidApis = false;
+      }
+    }
+    report.primary = primary;
     lightThreshold = config.lightThreshold;
     minChars = config.fulltext.minChars;
-    report.budget.exa.max = config.exa.maxRequests;
-    report.budget.webz.max = config.webz.maxRequests;
+    if (paidApis) report.budget.exa.max = config.exa.maxRequests;
+    if (paidApis) report.budget.webz.max = config.webz.maxRequests;
     if (config.googlenews.enabled) report.budget.googlenews.max = config.googlenews.maxRequests;
     if (config.gdelt.enabled) report.budget.gdelt.max = config.gdelt.maxRequests;
     /** Source d'appoint sans clé : sa coupure n'est qu'un avertissement (voir `degraded`). */
-    const auxiliary = (name: SourceName) => (name === 'gdelt' || name === 'googlenews') && name !== config.primary;
+    const auxiliary = (name: SourceName) => (name === 'gdelt' || name === 'googlenews') && name !== primary;
 
     const runs: Partial<Record<SourceName, SourceRun>> = {};
     const record = (name: SourceName, run: SourceRun) => {
@@ -316,9 +342,9 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
 
     // 2. En même temps : Exa (domaines full avec texte ; recherche ouverte en plus si Exa est la découverte principale),
     //    flux RSS des domaines full et feed, GDELT et les flux Google News (sans clé). Bilans consignés ensuite, dans cet ordre.
-    if (!opts.keys.exa) missing('exa', config.primary === 'exa' ? 'découverte principale (Exa) indisponible' : 'Exa ignorée');
+    if (paidApis && !opts.keys.exa) missing('exa', config.primary === 'exa' ? 'découverte principale (Exa) indisponible' : 'Exa ignorée');
     let gnItems: GoogleNewsItem[] = [];
-    const exaKey = opts.keys.exa;
+    const exaKey = paidApis ? opts.keys.exa : undefined;
     const parallel: [SourceName, Promise<{ run: SourceRun } | { error: unknown }>][] = [
       ...(exaKey ? [['exa', settle(() => collectExa(ctx, exaKey, { broad: config.primary === 'exa' }))] as [SourceName, ReturnType<typeof settle>]] : []),
       ['rss', settle(() => collectRss(ctx, feeds))],
@@ -361,11 +387,11 @@ export async function runCollect(opts: RunCollectOptions): Promise<RunCollectRes
     }
 
     // 4. Webz en secours, pour les langues où la découverte principale est sous le seuil.
-    const primaryRun = runs[config.primary];
+    const primaryRun = runs[primary];
     // Sans clé, sans réponse ou sans aucun candidat, la découverte principale manque : édition moins riche.
     if (primaryRun === undefined || primaryRun.candidates.length === 0) report.degraded = true;
     const below = LANGS.filter((l) => (primaryRun?.candidates.filter((c) => c.article.lang === l).length ?? 0) < config.webz.fallbackBelow);
-    if (below.length > 0) {
+    if (below.length > 0 && paidApis) {
       if (opts.keys.webz) {
         const token = opts.keys.webz;
         await guarded('webz', () => collectWebz(ctx, token, below));
