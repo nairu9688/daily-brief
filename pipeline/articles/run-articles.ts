@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { IsoDateSchema, LANGS, RUBRIC_KEYS, type Lang, type RubricKey } from '@daily-brief/schema';
 import { countryOf } from '../lib/country';
+import { portalUrl, slugOf } from '../lib/portal';
 import { writeAtomic } from '../lib/fs';
 import { SOURCES_PATH } from '../lib/sources-mode';
 import type { SourceMode } from '../lib/sources-mode';
@@ -273,13 +274,22 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
           skip(file, `URL « ${urlChannel} » pour une source hors ${CHANNELS[urlChannel].name} (écrire « <Média> (via ${CHANNELS[urlChannel].name}) »)`);
           continue;
         }
-        if (!named) {
-          skip(file, `média inconnu : « ${header.source.slice(0, 60)} » (sans URL d’origine, le média doit être dans whitelist.json ou les alias de articles.json ; sinon donner l’URL https de l’article)`);
-          continue;
+        if (named) {
+          if (sessionLink) issue('warning', `${file} : lien ${CHANNELS[sessionLink].name} (lié à la session) remplacé par l’URL stable du journal`);
+          outlet = named;
+          url = channelUrl(named, urlChannel, header.title, header.date);
+        } else {
+          // Média hors liste sans URL d'origine : URL stable sur le domaine du portail, clé = slug du nom (R3).
+          const name = outletNameOf(header.source).slice(0, 60).trim();
+          const slug = slugOf(name);
+          if (!slug) {
+            skip(file, `média illisible : « ${header.source.slice(0, 60)} »`);
+            continue;
+          }
+          outlet = { key: slug, name, known: false };
+          url = portalUrl(urlChannel, slug, header.title, header.date);
+          issue('warning', `${file} : média « ${name} » hors liste blanche, sans URL d’origine : URL stable ${CHANNELS[urlChannel].name}, édition d’après la langue`);
         }
-        if (sessionLink) issue('warning', `${file} : lien ${CHANNELS[sessionLink].name} (lié à la session) remplacé par l’URL stable du journal`);
-        outlet = named;
-        url = channelUrl(named, urlChannel, header.title, header.date);
       } else {
         const byUrl = outletOf(whitelist, header.url);
         if (named && named.key !== byUrl.key) {
@@ -302,8 +312,10 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
         }
         url = header.url;
       }
+      const portal = urlChannel !== null && !outlet.known;
       const country = outlet.known ? lookupDomain(whitelist, `https://${outlet.key}/`)?.country : countryOf(url, whitelist);
-      const edition = editionOf(header.lang, country);
+      // Média hors liste lu sur un portail : pays inconnu, l'édition suit la langue (R2 l'accepte par ce canal seulement).
+      const edition = portal ? header.lang : editionOf(header.lang, country);
       if (header.lang === 'es' && edition !== 'es') issue('warning', `${file} : média non espagnol (${country ?? 'pays inconnu'}) : fiche rangée dans l’édition FR (R2)`);
       candidates.push({
         file,

@@ -123,7 +123,7 @@ Quatre à huit phrases : qui, quoi, où, quand, pourquoi c'est important, ce qui
 - **e-sidoc** : `Source: <Média> (via e-sidoc)` (par exemple `Le Point (via e-sidoc)`) et `URL: e-sidoc`.
 - **Cafeyn** : `Source: <Média> (via Cafeyn)` (par exemple `Télérama (via Cafeyn)`) et `URL: cafeyn`.
 - Pour ces trois accès, si tu connais l'URL `https://…` d'origine de l'article sur le site du journal (indiquée dans le document, ou trouvée en cherchant le titre sur le site du journal), tu peux la donner à la place du mot (`URL: https://…`), en gardant `(via …)` dans la Source. Ne recopie **jamais** un lien `europresse.com`, `esidoc.fr` ou `cafeyn.co` : il dépend de ta session.
-- Le nom du média : de préférence l'un de ceux de la liste du §9, orthographe comprise (casse et accents indifférents). Un média **absent de la liste** est accepté **seulement avec l'URL `https://` d'origine de l'article sur le site de ce média** (jamais avec `URL: europresse`, `e-sidoc` ou `cafeyn`) : la routine l'identifie par le domaine de cette URL et affiche le nom de ta Source. Sans URL d'origine, un média hors liste est refusé : choisis un autre article, ou note-le dans le bilan pour que Naïm l'ajoute à la liste.
+- **Tous les médias sont acceptés.** Pour un média de la liste du §9, écris son nom tel quel (casse et accents indifférents) : la routine le rattache au site du journal. Pour un média **absent de la liste**, écris son nom exact et complet dans `Source:` (c'est le nom qui sera affiché) ; donne **de préférence l'URL `https://` d'origine** de l'article sur le site du média, si tu la connais (la routine identifie alors le média par son domaine) ; sinon le mot de l'accès (`europresse`, `e-sidoc`, `cafeyn`) : la routine lui donne une URL stable sur le portail et range la fiche dans l'édition de sa `Langue`. Écris toujours le même nom pour le même média.
 
 ## 7. L'e-mail : format exact
 
@@ -241,7 +241,7 @@ Le droit de citation autorise des extraits **courts**, **exacts** et **attribué
 - **International** : `Euronews`, `Al Jazeera`, `The Conversation`, `Politico Europe`, `DW`, `Reuters`, `AFP`, `Project Syndicate`.
 - **Amérique latine (en espagnol : édition FR seulement)** : `Infobae`.
 
-Quelques autres écritures sont reconnues (`Le Monde.fr`, `Aujourd'hui en France`, `Le Journal du Dimanche`, `The Sunday Times`, `The Daily Telegraph`…). **Un autre média** : accepté seulement avec l'URL `https://` d'origine de l'article sur son site (§6.4) ; `valider-fiche.py` l'accepte avec un avertissement. Pour qu'il soit accepté sans URL, demande à Naïm de l'ajouter à la liste.
+Quelques autres écritures sont reconnues (`Le Monde.fr`, `Aujourd'hui en France`, `Le Journal du Dimanche`, `The Sunday Times`, `The Daily Telegraph`…). **Un autre média** est accepté lui aussi (§6.4), de préférence avec l'URL `https://` d'origine de l'article, sinon avec le mot de l'accès ; `valider-fiche.py` l'accepte avec un avertissement. Tu peux le signaler dans le bilan pour que Naïm l'ajoute à la liste.
 
 ## 10. Le bilan, en dernier
 
@@ -257,7 +257,7 @@ Corps libre et court (la routine le consigne, ne le lit jamais comme source) :
 Bilan du AAAA-MM-JJ
 Fiches envoyées : N (FR : n ; EN : n ; ES : n) (Le Monde : n ; Europresse : n ; e-sidoc : n ; Cafeyn : n)
 Rubriques couvertes : FR pol n, int n, eco n, ent n, dro n, tec n, env n, cul n, spo n ; EN … ; ES …
-Médias hors liste (envoyés avec leur URL d'origine) : aucun | <noms>
+Médias hors liste : aucun | <noms>
 Articles ouverts mais non retenus : n (raison courte)
 Incidents : aucun | <site ou article indisponible, et pourquoi>
 Fin du travail : HH:MM (heure de Paris)
@@ -274,7 +274,7 @@ python3 valider-fiche.py brouillon.txt --date AAAA-MM-JJ
 Le script affiche `OK : …` ou la liste des erreurs à corriger ; une ligne `attention : …` n'empêche pas l'envoi. Il ne remplace pas la relecture :
 
 - [ ] Objet : `[DB-article] D · Source · Titre`, date D du brief, nouveau message (pas « Re: »).
-- [ ] En-tête : huit clés, rien avant, `---` seul sur sa ligne ; `Date` au plus D ; `URL` `https://…`, ou `europresse`, `e-sidoc`, `cafeyn` avec le même accès en `(via …)` dans la Source ; nom de média de la liste du §9, ou URL d'origine sur le site du média.
+- [ ] En-tête : huit clés, rien avant, `---` seul sur sa ligne ; `Date` au plus D ; `URL` `https://…`, ou `europresse`, `e-sidoc`, `cafeyn` avec le même accès en `(via …)` dans la Source ; nom de média de la liste du §9, ou nom exact d'un autre média (avec son URL d'origine si tu la connais).
 - [ ] `Complet: oui` seulement si j'ai lu l'article entier ; sinon `non`, sans citation ni chiffre.
 - [ ] Les onze sections, dans l'ordre, aucune vide.
 - [ ] Résumé dans mes mots ; chaque nombre du résumé est aussi dans « Chiffres clés ».

@@ -85,7 +85,7 @@ export function verifyEdition(input: unknown, ctx: VerifyContext): VerifyResult 
   const people = ed.sections.flatMap((s) => s.stories.flatMap((st) => (st.quote ? [st.quote.speaker] : [])));
 
   const keepSource = (src: SourceRef, storyId?: string): boolean => {
-    const p = checkPerimeter(ed.lang, src, ctx.whitelist);
+    const p = checkPerimeter(ed.lang, src, ctx.whitelist, { isSubscriberUrl: (u) => ctx.texts.isSubscriberUrl(u) });
     if (p) {
       fix('R2', `source retirée : ${p.remove}`, storyId);
       return false;

@@ -12,7 +12,7 @@ Valeurs permises :
 
 | Clé | Valeur |
 |---|---|
-| `Source` | Nom du média tel que dans la liste du prompt (« Le Monde », « The New York Times »…) ; lu sur Europresse : « <Média> (via Europresse) » ; sur e-sidoc (portail documentaire de l'école) : « <Média> (via e-sidoc) » ; sur Cafeyn (kiosque) : « <Média> (via Cafeyn) ». Un média absent de la liste : seulement avec l'URL `https://` d'origine sur son site |
+| `Source` | Nom du média tel que dans la liste du prompt (« Le Monde », « The New York Times »…) ; lu sur Europresse : « <Média> (via Europresse) » ; sur e-sidoc (portail documentaire de l'école) : « <Média> (via e-sidoc) » ; sur Cafeyn (kiosque) : « <Média> (via Cafeyn) ». Un média absent de la liste est accepté : son nom exact, avec de préférence l'URL `https://` d'origine |
 | `Titre` | Titre exact de l'article |
 | `Auteur` | Auteur(s), ou `non indiqué` |
 | `Date` | Date de parution, `AAAA-MM-JJ`, jamais après la date de l'objet |
@@ -95,7 +95,7 @@ Objet: [DB-article] <AAAA-MM-JJ du brief> · bilan
 Bilan du <AAAA-MM-JJ>
 Fiches envoyées : <N> (FR : <n> ; EN : <n> ; ES : <n>) (Le Monde : <n> ; Europresse : <n> ; e-sidoc : <n> ; Cafeyn : <n>)
 Rubriques couvertes : <FR pol n, int n, eco n, ent n, dro n, tec n, env n, cul n, spo n ; EN … ; ES …>
-Médias hors liste (envoyés avec leur URL d'origine) : <aucun | noms>
+Médias hors liste : <aucun | noms>
 Articles ouverts mais non retenus : <n> (<raison courte>)
 Incidents : <aucun | site ou article indisponible, et pourquoi>
 Fin du travail : <HH:MM> (heure de Paris)

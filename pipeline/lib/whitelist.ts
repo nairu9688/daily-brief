@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { portalMediaOf } from './portal';
 import { hostOf, outletKey, tryNormalizeUrl } from './url';
 
 /** full = texte intégral lisible (R1) ; feed = flux lisible, articles à vérifier ; meta = métadonnées seulement. */
@@ -72,6 +73,9 @@ export function outletOf(wl: Whitelist, url: string): OutletIdentity {
     const canonical = (entry.sameAs && wl.domains.find((e) => e.domain === entry.sameAs)) || entry;
     return { key: canonical.domain, name: canonical.outlet ?? entry.outlet ?? canonical.domain, known: true };
   }
+  // URL stable de portail d'une fiche abonnée hors liste (lib/portal.ts) : un média par slug, pas le portail.
+  const media = portalMediaOf(url);
+  if (media) return { key: media, name: media, known: false };
   const normalized = tryNormalizeUrl(url);
   const key = normalized ? outletKey(normalized) : url.trim().toLowerCase();
   return { key, name: key, known: false };

@@ -81,5 +81,37 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     expect(run([{ url: 'https://lesechos.fr/?europresse=000000000000', text: 'Autre.', complete: true }])).toMatchObject({ readFull: false });
     expect(run([{ url: pseudo, text: 'Texte.', complete: true }])).toMatchObject({ readFull: true, outlet: 'Les Échos (via Europresse)' });
   });
-});
 
+  it('URL stable de portail (média hors liste) : un média par slug (R3) ; R2 ES par la langue seulement avec une fiche du jour ; jamais lue hors du canal (R1)', async () => {
+    const { outletOf } = await import('../../lib/whitelist');
+    const { portalMediaOf } = await import('../../lib/portal');
+    const pseudo = 'https://www.europresse.com/?doc=0123456789ab&media=revista-lejana';
+    const other = 'https://www.europresse.com/?doc=0123456789ab&media=otra-revista';
+    expect(outletOf(wl, pseudo)).toEqual({ key: 'revista-lejana', name: 'revista-lejana', known: false });
+    expect(outletOf(wl, other).key).toBe('otra-revista');
+    // Le portail lui-même n'est jamais un média de la liste blanche, ni lisible.
+    for (const h of ['europresse.com', 'esidoc.fr', 'cafeyn.co']) expect(wl.domains.some((d) => d.domain === h || h.endsWith(`.${d.domain}`)), h).toBe(false);
+    expect(canReadFull(wl, pseudo)).toBe(false);
+    expect(portalMediaOf('https://www.europresse.com/Document/View?doc=0123456789ab&media=x')).toBeNull();
+    expect(portalMediaOf('https://evil.example/?doc=0123456789ab&media=x')).toBeNull();
+
+    const ed = fixtureEdition('es');
+    ed.sections[0].stories[0].sources.push({ outlet: 'Revista Lejana', title: 'El reportaje', url: pseudo, lang: 'es', readFull: true });
+    const run = (subscriber: { url: string; text: string; complete: boolean }[]) => {
+      const r = verifyEdition(ed, { texts: buildSourceTexts([], [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] });
+      return { src: r.edition?.sections[0].stories[0].sources.find((s) => s.url === pseudo), issues: r.issues.map((i) => i.message) };
+    };
+    // Sans fiche du jour : retirée de l'édition ES (R2), et jamais lue.
+    const none = run([]);
+    expect(none.src).toBeUndefined();
+    expect(none.issues.join('\n')).toMatch(/Revista Lejana : URL de portail sans fiche abonnée du jour/);
+    // Fiche complète du jour : gardée en ES et lue en entier ; fiche incomplète : gardée en « titre + lien ».
+    expect(run([{ url: pseudo, text: 'Texto.', complete: true }]).src).toMatchObject({ readFull: true, outlet: 'Revista Lejana' });
+    expect(run([{ url: pseudo, text: 'Texto.', complete: false }]).src).toMatchObject({ readFull: false });
+    // Citée dans l'édition FR sans fiche : gardée (FR accepte toute source) mais jamais lue.
+    const fr = fixtureEdition('fr');
+    fr.sections[0].stories[0].sources.push({ outlet: 'Revista Lejana', title: 'El reportaje', url: pseudo, lang: 'es', readFull: true });
+    const frSrc = verifyEdition(fr, { texts: buildSourceTexts([], [], {}, []), whitelist: wl, prepaSubjects: new Map(), openThreads: [] }).edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo);
+    expect(frSrc).toMatchObject({ readFull: false });
+  });
+});

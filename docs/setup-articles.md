@@ -91,9 +91,10 @@ Ce que `brief:articles` contrôle, message par message (un message refusé est i
 - l'adresse From est exactement `sender` ; le message porte `SENT` si `labelIds` est enregistré ;
 - l'objet commence par `[DB-article]`, sa date est D, puis `<Source> · <Titre>` (ou `bilan`) ;
 - l'en-tête a les huit clés, chacune une fois et aucune autre, avec des valeurs de la liste (`Langue`, `Rubrique` parmi les neuf, `Complet`), une `Date` au format AAAA-MM-JJ et pas après D, une `URL` en `https://` ou l'un des mots `europresse`, `e-sidoc` (ou `esidoc`), `cafeyn` ; puis une ligne `---` et un texte non vide ;
-- un mot d'accès dans `URL` (ou un lien de session `europresse.com`, `esidoc.fr`, `cafeyn.co`) exige le même accès en « (via …) » dans la Source, et un média de la liste blanche (nom ou alias) ;
-- une URL d'origine doit être du même média que la Source ; un média **hors liste blanche** est accepté avec son URL d'origine : clé = domaine de l'URL, nom = Source, avertissement « hors liste blanche » ;
-- l'édition de la fiche : sa `Langue` (fr → FR, en → EN, es → ES), sauf une fiche en espagnol d'un média non espagnol, rangée en FR (R2) avec un avertissement ;
+- un mot d'accès dans `URL` (ou un lien de session `europresse.com`, `esidoc.fr`, `cafeyn.co`) exige le même accès en « (via …) » dans la Source ;
+- une URL d'origine doit être du même média que la Source (s'il est dans la liste) ;
+- **tout média est accepté**. Dans la liste blanche : nom, domaine et pays de la liste. Hors liste avec URL d'origine : clé = domaine de l'URL, nom = Source. Hors liste sans URL : URL stable sur le domaine réel du portail, `https://www.europresse.com/?doc=<id>&media=<slug>` (`www.esidoc.fr`, `www.cafeyn.co`), clé = slug du nom (R3 compte chaque média à part), nom = Source ; avertissement « hors liste blanche » dans les deux cas ;
+- l'édition de la fiche : sa `Langue` (fr → FR, en → EN, es → ES), sauf une fiche en espagnol d'un média dont le pays connu n'est pas l'Espagne, rangée en FR (R2) avec un avertissement ; pour un média hors liste lu sur un portail sans URL, pays inconnu : l'édition suit la langue, et `brief:verify` n'accepte en ES une telle URL que si une fiche du jour la porte ;
 - tri par ordre de réception (en-tête Date du message), doublons (même URL, ou même titre du même média) écartés ; puis les plafonds : `maxPerRubric` par rubrique et par édition, `maxPerDay` en tout ; chaque fiche écartée est listée dans `skipped` avec sa raison ;
 - une fiche de plus de `maxTextChars` caractères, ou un message de plus de 1 Mo, est ignoré.
 

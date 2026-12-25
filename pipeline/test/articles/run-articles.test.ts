@@ -251,11 +251,10 @@ describe('runArticles', () => {
     for (const w of r.report.written) expect(texts.inSubscriberArticle(w.url), w.url).toBe(true);
   });
 
-  it('média hors liste blanche : accepté seulement avec l’URL https d’origine (clé = domaine de l’URL, nom = Source) ; compté comme lu', () => {
+  it('média hors liste blanche avec l’URL https d’origine : clé = domaine de l’URL, nom = Source ; compté comme lu', () => {
     const url = 'https://www.lecourrierdelatlas.com/maroc/2026/11/05/article-123/';
     const { outDir, dir, configPath } = day([
       msg('u1', { Source: "Le Courrier de l'Atlas (via Europresse)", Titre: 'Le Maroc et l’Europe', URL: url, Rubrique: 'international' }),
-      msg('u2', { Source: 'La Gazette de Nulle Part (via Cafeyn)', Titre: 'X', URL: 'cafeyn' }),
       msg('u3', { Source: 'Gaceta Lejana', Titre: 'Y', Langue: 'es', URL: 'https://www.gacetalejana.com.ar/y' }),
     ]);
     const r = runArticles({ outDir, date: DAY, configPath });
@@ -263,7 +262,7 @@ describe('runArticles', () => {
       ['u1', 'lecourrierdelatlas.com', false, 'europresse', 'fr'],
       ['u3', 'gacetalejana.com.ar', false, 'direct', 'fr'],
     ]);
-    expect(reasons(r)).toEqual([['u2.json', 'média inconnu']]);
+    expect(reasons(r)).toEqual([]);
     const a = parseArticleFile(readFileSync(join(dir, r.report.written[0].file), 'utf8'))!;
     expect(a).toMatchObject({ outletName: "Le Courrier de l'Atlas", listed: false, url });
     const messages = r.report.issues.map((i) => i.message).join('\n');
@@ -272,6 +271,35 @@ describe('runArticles', () => {
     expect(messages).toMatch(/u3\.json : média non espagnol \(AR\) : fiche rangée dans l’édition FR/);
     const texts = loadSourceTexts(join(outDir, DAY), undefined, { subscriberArticles: true });
     expect(texts.inSubscriberArticle(url)).toBe(true);
+  });
+
+  it('magazine hors liste lu sur Cafeyn sans URL : URL stable sur le domaine du portail, clé = slug du nom, édition d’après la langue ; R1 par ce canal seulement', () => {
+    const { outDir, dir, configPath } = day([
+      msg('g1', { Source: 'La Gazette de Nulle Part (via Cafeyn)', Titre: 'Le grand dossier', URL: 'cafeyn', Rubrique: 'culture' }),
+      msg('g2', { Source: 'Revista Lejana (via Europresse)', Titre: 'El reportaje', Langue: 'es', URL: 'europresse' }),
+      msg('g3', { Source: 'Quarterly Faraway (via e-sidoc)', Titre: 'The essay', Langue: 'en', URL: 'e-sidoc' }),
+      msg('g4', { Source: 'La Gazette de Nulle Part (via Cafeyn)', Titre: 'Un autre article', URL: 'cafeyn' }),
+    ]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    expect(r.report.skipped).toEqual([]);
+    expect(r.report.written.map((w) => [w.messageId, w.outlet, w.listed, w.via, w.edition, w.url.replace(/doc=[0-9a-f]{12}/, 'doc=…')])).toEqual([
+      ['g1', 'la-gazette-de-nulle-part', false, 'cafeyn', 'fr', 'https://www.cafeyn.co/?doc=…&media=la-gazette-de-nulle-part'],
+      ['g2', 'revista-lejana', false, 'europresse', 'es', 'https://www.europresse.com/?doc=…&media=revista-lejana'],
+      ['g3', 'quarterly-faraway', false, 'e-sidoc', 'en', 'https://www.esidoc.fr/?doc=…&media=quarterly-faraway'],
+      ['g4', 'la-gazette-de-nulle-part', false, 'cafeyn', 'fr', 'https://www.cafeyn.co/?doc=…&media=la-gazette-de-nulle-part'],
+    ]);
+    expect(r.report.written[0].url).not.toBe(r.report.written[3].url);
+    const a = parseArticleFile(readFileSync(join(dir, r.report.written[0].file), 'utf8'))!;
+    expect(a).toMatchObject({ outletName: 'La Gazette de Nulle Part', listed: false, originalUrl: 'cafeyn' });
+    expect(r.report.issues.map((i) => i.message).join('\n')).toMatch(/g1\.json : média « La Gazette de Nulle Part » hors liste blanche, sans URL d’origine/);
+    // Même fiche, même URL d'un passage à l'autre.
+    const again = day([msg('autre', { Source: 'La Gazette de Nulle Part (via Cafeyn)', Titre: 'Le grand dossier', URL: 'cafeyn', Rubrique: 'culture' })]);
+    expect(runArticles({ outDir: again.outDir, date: DAY, configPath: again.configPath }).report.written[0].url).toBe(r.report.written[0].url);
+    const texts = loadSourceTexts(join(outDir, DAY), undefined, { subscriberArticles: true });
+    for (const w of r.report.written) expect(texts.inSubscriberArticle(w.url), w.url).toBe(true);
+    expect(loadSubscriberArticles(join(outDir, DAY), loadWhitelist(WHITELIST_PATH)).rejected).toEqual([]);
+    // Hors du canal (interrupteur à off) : jamais lue.
+    expect(loadSourceTexts(join(outDir, DAY)).inSubscriberArticle(r.report.written[0].url)).toBe(false);
   });
 
   it('mode abonnés : fiches lues même interrupteur articles.json à off ; le rapport dit le mode', () => {
@@ -338,16 +366,14 @@ describe('runArticles', () => {
     expect(r.report.issues.filter((i) => i.level === 'warning')).toHaveLength(4);
   });
 
-  it('média inconnu sans URL d’origine, URL d’un autre média que la Source, canal sans « (via … ») : ignorés', () => {
+  it('URL d’un autre média que la Source, canal sans « (via … ») : ignorés', () => {
     const { outDir, configPath } = day([
-      msg('a', { Source: 'La Gazette de Nulle Part (via Europresse)', URL: 'europresse' }),
       msg('b', { Source: 'Le Monde', URL: 'https://www.lefigaro.fr/politique/x' }),
       msg('c', { Source: 'Le Monde', URL: 'https://evil.example/x' }),
       msg('d', { Source: 'Le Monde', URL: 'europresse' }),
     ]);
     const r = runArticles({ outDir, date: DAY, configPath });
     expect(reasons(r)).toEqual([
-      ['a.json', 'média inconnu'],
       ['b.json', 'URL d’un autre média'],
       ['c.json', 'URL d’un autre média'],
       ['d.json', 'URL « europresse » pour une source hors Europresse'],

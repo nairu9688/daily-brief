@@ -89,7 +89,7 @@ Objet: [DB-article] 2026-12-27 · bilan
 Bilan du 2026-12-27 (exemple fictif)
 Fiches envoyées : 1 (FR : 1 ; EN : 0 ; ES : 0) (Le Monde : 1 ; Europresse : 0 ; e-sidoc : 0 ; Cafeyn : 0)
 Rubriques couvertes : FR eco 1
-Médias hors liste (envoyés avec leur URL d'origine) : aucun
+Médias hors liste : aucun
 Articles ouverts mais non retenus : 0
 Incidents : aucun
 Fin du travail : 04:42 (heure de Paris)

@@ -536,6 +536,14 @@ def outlet_name_of(source):
     return js_trim(re.sub(r"\s+", " ", s))
 
 
+def slug_of(name):
+    """slugOf (pipeline/lib/portal.ts)."""
+    s = unicodedata.normalize("NFD", name)
+    s = "".join(c for c in s if not unicodedata.category(c).startswith("M")).lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s[:60].rstrip("-")
+
+
 def channel_of_host(host):
     for c, (_name, hosts) in CHANNELS.items():
         if any(host == h or host.endswith("." + h) for h in hosts):
@@ -825,7 +833,11 @@ def validate(subject, body_raw, size, date=None, header_only=False):
         if channel != url_channel:
             errors.append("URL « %s » pour une source hors %s (écrire « <Média> (via %s) »)" % (url_channel, cname, cname))
         elif not named:
-            errors.append("média inconnu : « %s » (sans URL d'origine, le nom doit être dans la liste des médias ; sinon donner l'URL https de l'article)" % source[:60])
+            name = outlet_name_of(source)[:60]
+            if not slug_of(name):
+                errors.append("média illisible : « %s »" % source[:60])
+            else:
+                warnings.append("média « %s » hors liste, sans URL d'origine : accepté (URL stable %s, édition d'après la langue) ; donner l'URL https d'origine si tu la connais" % (name, cname))
         elif session_link:
             warnings.append("lien %s (lié à la session) : écrire plutôt « URL: %s »" % (cname, url_channel))
     else:

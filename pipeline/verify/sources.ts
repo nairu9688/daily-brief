@@ -14,6 +14,8 @@ export interface SourceTexts {
   inNewsletter(url: string): boolean;
   /** Vrai si l'URL est celle d'un article abonné du jour marqué complet (`articles/*.md`, interrupteur à on) : texte lu (R1). */
   inSubscriberArticle(url: string): boolean;
+  /** Vrai si l'URL est celle d'une fiche abonnée du jour, complète ou non : sert seulement à R2 (URL stable de portail). */
+  isSubscriberUrl(url: string): boolean;
 }
 
 /** Article abonné relu dans `articles/*.md` : seuls les articles complets comptent comme lus. */
@@ -91,8 +93,10 @@ export function buildSourceTexts(
   }
   // Articles abonnés : « Complet: oui » seulement ; « Complet: non » reste « titre + lien ».
   const subscriberUrls = new Set<string>();
+  const anySubscriber = new Set<string>();
   for (const a of subscriber) {
     const u = tryNormalizeUrl(a.url);
+    if (u) anySubscriber.add(u);
     if (!a.complete || !u) continue;
     subscriberUrls.add(u);
     add(u, a.text);
@@ -104,6 +108,7 @@ export function buildSourceTexts(
     },
     inNewsletter: (url) => newsletterUrls.has(tryNormalizeUrl(url) ?? ''),
     inSubscriberArticle: (url) => subscriberUrls.has(tryNormalizeUrl(url) ?? ''),
+    isSubscriberUrl: (url) => anySubscriber.has(tryNormalizeUrl(url) ?? ''),
   };
 }
 
