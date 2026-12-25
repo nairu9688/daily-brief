@@ -1,0 +1,20 @@
+{
+  "note": "Mode des sources du Daily Brief (docs/superpowers/plans/2026-12-25-mode-abonnes.md). « classique » : comportement d'avant le 25/12/2026 (Google News, GDELT, Exa, Webz, tous les flux RSS de feeds.json, newsletters Gmail ; articles abonnés selon l'interrupteur de articles.json). « abonnes » : les fiches d'analyse de l'agent abonné (Europresse, e-sidoc, Cafeyn, Le Monde) deviennent la source principale et sont toujours lues ; Exa, Webz, Google News, GDELT et TheNewsAPI sont coupés (aucun appel), l'étape newsletters (Gmail) est sautée et brief:newsletters ne tourne pas ; seuls les flux RSS de abonnes.rssBackup (flux de feeds.json) restent, en secours. La routine lit le mode par npm run brief:sources -- --status. Livré en classique : Naïm le passe à abonnes après son essai.",
+  "mode": "classique",
+  "abonnes": {
+    "rssBackup": [
+      "https://www.france24.com/fr/rss",
+      "https://www.rfi.fr/fr/rss",
+      "https://www.franceinfo.fr/titres.rss",
+      "https://www.20minutes.fr/feeds/rss-une.xml",
+      "https://feeds.bbci.co.uk/news/rss.xml",
+      "https://feeds.npr.org/1001/rss.xml",
+      "https://www.theguardian.com/world/rss",
+      "https://www.pbs.org/newshour/feeds/rss/headlines",
+      "https://www.europapress.es/rss/rss.aspx",
+      "https://www.20minutos.es/rss",
+      "https://www.eldiario.es/rss/",
+      "https://www.lavanguardia.com/rss/home.xml"
+    ]
+  }
+}

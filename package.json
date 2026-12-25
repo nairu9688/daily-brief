@@ -14,6 +14,7 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @daily-brief/web",
     "schema:emit": "tsx packages/schema/scripts/emit-json-schema.ts",
+    "brief:sources": "tsx pipeline/run/sources-cli.ts",
     "brief:context": "tsx pipeline/context/cli.ts",
     "brief:collect": "NODE_USE_ENV_PROXY=1 tsx pipeline/collect/cli.ts",
     "brief:newsletters": "tsx pipeline/newsletters/cli.ts",
