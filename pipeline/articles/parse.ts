@@ -104,6 +104,34 @@ export function parseArticleText(raw: string): ParsedText {
   };
 }
 
+/** Lignes repliées par un client mail (Gmail en texte brut coupe vers 76-78 caractères) : bornes de longueur. */
+export const WRAP_MIN = 50;
+export const WRAP_MAX = 80;
+const BLOCK_START = /^(?:[-*•>#]|\d+[.)]\s)/;
+
+/**
+ * Recolle les lignes qu'un client mail a repliées : une ligne de 50 à 80 caractères suivie, sans ligne vide,
+ * d'une ligne qui ne commence pas un nouvel élément (`-`, `*`, `•`, `>`, `#`, `1.`) est jointe à celle-ci
+ * par une espace. Une ligne plus longue, plus courte, ou suivie d'une ligne vide n'est jamais touchée : une
+ * citation et son orateur restent dans le même paragraphe (R5), deux paragraphes ne fusionnent jamais.
+ */
+export function unwrapMailLines(text: string): string {
+  const out: string[] = [];
+  let wrapping = false;
+  for (const line of text.split('\n')) {
+    const prev = out.length ? out[out.length - 1] : undefined;
+    if (wrapping && prev !== undefined && line.trim() !== '' && !BLOCK_START.test(line.trim())) {
+      out[out.length - 1] = prev.trimEnd() + ' ' + line.trim();
+    } else {
+      out.push(line);
+    }
+    // La ligne courante (éventuellement recollée) : seul son dernier segment compte pour la longueur.
+    const len = line.trimEnd().length;
+    wrapping = line.trim() !== '' && len >= WRAP_MIN && len <= WRAP_MAX;
+  }
+  return out.join('\n');
+}
+
 /** Adresse d'un en-tête From (« Nom <a@b.fr> » ou « a@b.fr »), en minuscules ; null si illisible ou à plus d'un `@`. */
 export function senderAddress(from: string): string | null {
   const m = /<([^<>\s]+)>\s*$/.exec(from) ?? /^\s*([^<>\s"]+)\s*$/.exec(from);

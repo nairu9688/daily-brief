@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARTICLES_PATH, loadArticlesConfig } from '../../articles/config';
 import { parseArticleFile } from '../../articles/article-file';
-import { parseArticleText, parseSubject } from '../../articles/parse';
+import { parseArticleText, parseSubject, unwrapMailLines } from '../../articles/parse';
+import { checkQuote } from '../../verify/quotes';
+import { checkStat } from '../../verify/numbers';
 import { runArticles } from '../../articles/run-articles';
 import { loadSourceTexts } from '../../verify/sources';
 import { runCli } from '../run-cli';
@@ -321,6 +323,57 @@ describe('runArticles', () => {
     const bad = join(outDir, 'bad.json');
     writeFileSync(bad, '{ "enabled": "oui" }');
     expect(runArticles({ outDir, date: DAY, configPath: bad }).exitCode).toBe(2);
+  });
+});
+
+/** Repli d'un client mail en texte brut (Gmail : vers 76 caractères, aux espaces). */
+function wrap(text: string, width = 76): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const out: string[] = [];
+      let cur = '';
+      for (const w of line.split(' ')) {
+        if (cur && (cur + ' ' + w).length > width) {
+          out.push(cur);
+          cur = w;
+        } else cur = cur ? cur + ' ' + w : w;
+      }
+      out.push(cur);
+      return out.join('\n');
+    })
+    .join('\n');
+}
+
+describe('lignes repliées par le client mail (fiches d’analyse)', () => {
+  const QUOTE = '« Nous ne laisserons pas la dette publique dépasser ce seuil sans réagir, quoi qu’il en coûte politiquement », a déclaré Claire Martin, ministre des comptes publics.';
+  const FICHE = `## Résumé\n\nLe gouvernement présente un plan d'économies de 12 milliards d'euros pour 2027, contesté par l'opposition.\n\n## Citations\n\n${QUOTE}\n\nUne autre phrase, sans citation.`;
+
+  it('recolle une ligne repliée, jamais deux paragraphes ni un élément de liste', () => {
+    expect(unwrapMailLines(wrap(QUOTE))).toBe(QUOTE);
+    expect(unwrapMailLines(wrap(FICHE))).toBe(FICHE);
+    const list = '- 12 milliards d’euros : économies prévues en 2027, selon le ministère des comptes\n- 3,1 % : déficit visé';
+    expect(unwrapMailLines(list)).toBe(list);
+    const short = 'Ligne courte.\nAutre ligne courte.';
+    expect(unwrapMailLines(short)).toBe(short);
+    const long = 'x'.repeat(120) + '\nsuite';
+    expect(unwrapMailLines(long)).toBe(long);
+  });
+
+  it('une fiche repliée par Gmail passe R5 et R6 après brief:articles ; sans recollage, la citation serait perdue', () => {
+    const wrapped = wrap(FICHE);
+    expect(wrapped).not.toBe(FICHE);
+    const q = { text: 'Nous ne laisserons pas la dette publique dépasser ce seuil sans réagir', speaker: 'Claire Martin' };
+    expect(checkQuote(q, wrapped).ok).toBe(false);
+    const { outDir, dir, configPath } = day([msg('m1', {}, { text: articleText({}, wrapped) })]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    const body = parseArticleFile(readFileSync(join(dir, r.report.written[0].file), 'utf8'))!.body;
+    expect(body).toBe(FICHE);
+    expect(checkQuote(q, body)).toEqual({ ok: true });
+    expect(checkStat({ value: '12 Md€' }, body)).toEqual({ ok: true });
+    // R5 reste strict : orateur absent du paragraphe, passage hors guillemets.
+    expect(checkQuote({ ...q, speaker: 'Jean Dupont' }, body).ok).toBe(false);
+    expect(checkQuote({ text: 'Une autre phrase, sans citation', speaker: 'Claire Martin' }, body).ok).toBe(false);
   });
 });
 

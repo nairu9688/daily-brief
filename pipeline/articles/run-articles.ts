@@ -9,7 +9,7 @@ import { loadWhitelist, lookupDomain, outletOf, type OutletIdentity, type Whitel
 import { WHITELIST_PATH } from '../newsletters/run-newsletters';
 import { formatArticleFile, type ArticleFile } from './article-file';
 import { loadArticlesConfig, type ArticlesConfig } from './config';
-import { isEuropresse, parseArticleText, parseSubject, resolveOutlet, senderAddress, type ArticleHeader } from './parse';
+import { isEuropresse, parseArticleText, parseSubject, resolveOutlet, senderAddress, unwrapMailLines, type ArticleHeader } from './parse';
 
 /** Message tel que la routine l'enregistre depuis le connecteur Gmail (`text` : `plaintextBody`), sans rien réécrire. */
 export const GmailArticleSchema = z.object({
@@ -162,7 +162,9 @@ export function runArticles(opts: RunArticlesOptions): { exitCode: 0 | 2; report
         skip(file, `en-tête illisible : ${text.reason}`);
         continue;
       }
-      const { header, body } = text;
+      const { header } = text;
+      // Lignes repliées par le client mail recollées (citation et orateur sur une même ligne, R5).
+      const body = unwrapMailLines(text.body);
       if (header.date > opts.date) {
         skip(file, `article daté du ${header.date} (après le brief du ${opts.date})`);
         continue;
