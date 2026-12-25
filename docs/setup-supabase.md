@@ -25,13 +25,16 @@ Les migrations sont dans `supabase/migrations/` et s'appliquent **dans l'ordre d
 | `0003_publish.sql` | Fonction `publish_edition` (publication d'une édition en une transaction) |
 | `0004_files.sql` | Dépôts Drive en attente (prise en charge, abandon, expiration) et fonctions de la purge des MP3 |
 | `0005_public_read.sql` | Lecture publique (rôle `anon`) des six tables de contenu et des fichiers des buckets `audio` et `pdf` ; `runs`, `drive_pending` et les écritures restent à l'adresse autorisée |
+| `0006_depot_fiches.sql` | Dépôt des fiches abonnés par l'agent externe : table **privée** `fiches_abonnes` (RLS, aucun droit pour `anon` ni `authenticated`), fonctions `deposer_fiche` et `bilan_fiches` (exécutables avec la clé publique, gardées par un jeton de dépôt), `fiches_du_jour` (clé service, lue par `brief:articles`) |
 
 Deux façons de faire :
 
 - **Par le connecteur Supabase** : demander à Claude d'appliquer chaque fichier, un par un, avec l'outil de migration du connecteur.
-- **À la main** : dans le tableau de bord, ouvrir *SQL Editor*, coller le contenu de `0001_init.sql`, exécuter, puis recommencer avec les quatre autres.
+- **À la main** : dans le tableau de bord, ouvrir *SQL Editor*, coller le contenu de `0001_init.sql`, exécuter, puis recommencer avec les cinq autres.
 
 **Projet déjà en place (0001 à 0004 appliquées).** Appliquer seulement `0005_public_read.sql`. Aucun redéploiement de l'appli n'est nécessaire pour la base ; l'appli publique, elle, demande le nouveau déploiement (`docs/setup-web.md`).
+
+**Projet déjà en place (0001 à 0005 appliquées).** Appliquer seulement `0006_depot_fiches.sql`, puis créer le jeton de dépôt ([setup-articles.md](setup-articles.md), §7) : sans jeton, `deposer_fiche` refuse tout. Rien à redéployer : ni l'appli ni la routine ne changent de secret (le pipeline relit les fiches avec la clé service de `.env`).
 
 **Droits d'exécution par défaut.** `0001_init.sql` retire à `PUBLIC` le droit d'exécuter les fonctions créées plus tard par le rôle qui l'applique (`alter default privileges revoke execute on functions from public`, sans limite de schéma). Une limite à `public` et `private` ne suffit pas : le droit d'exécution de `PUBLIC` est un droit par défaut global de Postgres, qu'une règle limitée à un schéma ne retire pas (vérifié par le test « une fonction ajoutée plus tard dans public n'est exécutable par personne par défaut »). Effet : une fonction créée plus tard par ce rôle, y compris par une extension activée après coup, n'est pas exécutable par `PUBLIC` et doit recevoir un `grant execute` explicite.
 
@@ -63,9 +66,15 @@ select has_table_privilege('anon', 'public.runs', 'select') as runs,
        has_table_privilege('anon', 'public.editions', 'select') as editions,
        has_table_privilege('anon', 'public.vocab_items', 'update') as vocab_update;
 -- attendu : false, true, false
+
+select has_table_privilege('anon', 'public.fiches_abonnes', 'select, insert, update, delete') as anon_fiches,
+       has_table_privilege('authenticated', 'public.fiches_abonnes', 'select, insert, update, delete') as auth_fiches,
+       has_function_privilege('anon', 'public.deposer_fiche(text, date, text, text)', 'execute') as depot,
+       has_function_privilege('anon', 'public.fiches_du_jour(date, integer, integer)', 'execute') as releve;
+-- attendu : false, false, true, false
 ```
 
-Puis, dans *Advisors* (Security), vérifier qu'aucune table de `public` n'est signalée sans RLS. Les politiques `*_public_read` (`using (true)` en lecture) sont voulues : le contenu du brief est public.
+Puis, dans *Advisors* (Security), vérifier qu'aucune table de `public` n'est signalée sans RLS. Les politiques `*_public_read` (`using (true)` en lecture) sont voulues : le contenu du brief est public. `fiches_abonnes` a la RLS sans aucune politique : c'est voulu aussi (seule la clé service la lit). L'avertissement possible sur `deposer_fiche` et `bilan_fiches` (« security definer exécutable par anon ») est voulu : ce sont les deux seules portes de l'agent, gardées par le jeton.
 
 ## 3. Régler l'email autorisé
 
@@ -101,8 +110,9 @@ Dans le tableau de bord : *Project Settings* → *Vault* → *Add new secret*. L
 | `APPS_SCRIPT_TOKEN` | Le jeton choisi au §5 | `brief:publish` |
 | `THENEWSAPI_KEY`, `EXA_API_KEY`, `WEBZ_TOKEN` | Clés de collecte | `brief:collect` |
 | `GOOGLE_TTS_API_KEY` | Clé Text-to-Speech | `brief:audio` |
+| `DEPOT_FICHES_TOKEN` | Jeton de dépôt des fiches abonnés, créé par la requête de [setup-articles.md](setup-articles.md), §7 (jamais saisi à la main) | l'agent externe seulement ; **jamais** écrit dans `.env` ni lu par la routine |
 
-La clé de service contourne la RLS : elle ne doit jamais se retrouver dans l'application web, dans Vercel ni dans le dépôt. L'application n'utilise que la clé publique (`anon` ou `sb_publishable_…`).
+La clé de service contourne la RLS : elle ne doit jamais se retrouver dans l'application web, dans Vercel ni dans le dépôt. L'application n'utilise que la clé publique (`anon` ou `sb_publishable_…`). L'agent externe des fiches abonnés n'a, lui aussi, que la clé publique, plus `DEPOT_FICHES_TOKEN`, que Naïm lui transmet par son canal sécurisé.
 
 La routine lit ces secrets avec le connecteur Supabase (`vault.decrypted_secrets`) et écrit `.env` sans rien afficher : procédure `pipeline/run/env-from-vault.md`, contrôlée ensuite par `npm run env:check` (chaque nom avec « présente », « vide » ou « absente », jamais une valeur).
 

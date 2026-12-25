@@ -18,6 +18,7 @@ Procédure suivie par la routine (`ROUTINE.md`, étape 2) et, au besoin, à la m
 | `GOOGLE_TTS_API_KEY` | non (éditions sans lecteur) | `brief:audio` |
 | `APPS_SCRIPT_URL`, `APPS_SCRIPT_TOKEN` | non (pas de dépôt Drive) | `brief:publish` |
 | `GITHUB_READ_TOKEN` | routine Cowork seulement, jamais écrit dans `.env` | clonage du dépôt privé (voir la dernière section) |
+| `DEPOT_FICHES_TOKEN` | **jamais lu par la routine**, jamais écrit dans `.env` | l'agent externe des fiches abonnés seulement (`docs/setup-articles.md`, §7) ; `brief:articles` relit les dépôts avec la clé service |
 
 ## Étapes
 

@@ -238,7 +238,7 @@ describe('articles abonnés (20/12/2026)', () => {
     expect(guide).toContain('[DB-article] AAAA-MM-JJ · <Source> · <Titre>');
     expect(guide).toContain('[DB-article] AAAA-MM-JJ · bilan');
     for (const k of ['Source:', 'Titre:', 'Auteur:', 'Date:', 'Langue:', 'URL:', 'Rubrique:', 'Complet:']) expect(guide, k).toContain(k);
-    expect(guide).toContain('npm run brief:articles -- --date AAAA-MM-JJ --dry-run');
+    expect(guide).toContain('npm run brief:articles -- --date AAAA-MM-JJ --from-supabase --dry-run');
     expect(read('README.md')).toContain('brief:articles');
     expect(read('docs/superpowers/plans/2026-12-20-articles-abonnes.md')).toContain('## Écarts');
   });
@@ -268,3 +268,50 @@ describe('mode abonnés (25/12/2026)', () => {
   });
 });
 
+describe('dépôt Supabase des fiches abonnés (25/12/2026)', () => {
+  const routine = read('ROUTINE.md');
+  const guide = read('docs/setup-articles.md');
+  const migration = read('supabase/migrations/0006_depot_fiches.sql');
+
+  it('ROUTINE.md : en mode abonnés, brief:articles relève les dépôts et Gmail n’est pas lu ; Gmail reste le chemin du mode classique', () => {
+    const step = routine.slice(routine.indexOf('5 bis.'), routine.indexOf('6. **Rédaction.**'));
+    expect(step).toContain('**Mode abonnés : ne lis pas Gmail**');
+    expect(step).toMatch(/Mode abonnés[^]*npm run brief:articles -- --date D[^]*Mode classique[^]*in:sent/);
+    expect(step.indexOf('Mode abonnés')).toBeLessThan(step.indexOf('in:sent'));
+    expect(step).toContain('ne cherche pas les fiches dans Gmail à la place');
+  });
+
+  it('setup-articles.md §7 : migration, requête du jeton (Vault + empreinte, rien d’affiché), clé publique seulement', () => {
+    const s7 = guide.slice(guide.indexOf('## 7. Dépôt Supabase'));
+    expect(s7).toContain('0006_depot_fiches.sql');
+    expect(s7).toContain("vault.create_secret(v_token, 'DEPOT_FICHES_TOKEN'");
+    expect(s7).toContain('extensions.gen_random_bytes(32)');
+    expect(s7).toContain('openssl rand -hex 32');
+    // La clé de réglage est celle que lit la migration.
+    expect(migration).toContain("s.key = 'depot_fiches_token_sha256'");
+    expect(s7).toContain("'depot_fiches_token_sha256'");
+    expect(s7).toMatch(/Jamais une clé secrète/);
+    expect(read('docs/setup-supabase.md')).toContain('`0006_depot_fiches.sql`');
+    expect(read('pipeline/run/env-from-vault.md')).toMatch(/`DEPOT_FICHES_TOKEN` \| \*\*jamais lu par la routine\*\*/);
+  });
+
+  it('kit de l’agent : point d’appel, en-têtes, corps JSON, réponse, bilan, exemples ; plus d’e-mail sauf en secours', () => {
+    const prompt = read('docs/agent-abonnes/PROMPT-agent-abonnes.md');
+    expect(prompt).toContain('`POST https://bgpklngqcjdiphqzmtoz.supabase.co/rest/v1/rpc/deposer_fiche`');
+    expect(prompt).toContain('`apikey: <clé publique>` et `Content-Type: application/json`');
+    for (const k of ['"p_token"', '"p_date"', '"p_subject"', '"p_body"']) expect(prompt, k).toContain(k);
+    expect(prompt).toContain('rpc/bilan_fiches');
+    expect(prompt).toContain('curl -sS -X POST');
+    expect(prompt).toContain('import json, os, urllib.request');
+    expect(prompt).toContain('--deposer');
+    expect(prompt).toMatch(/jamais une clé secrète/);
+    expect(prompt).toContain('### 7.6 Secours : l’e-mail'.replace('’', "'"));
+    expect(prompt).not.toContain('envoie **un** e-mail récapitulatif');
+    expect(read('docs/superpowers/plans/2026-12-25-depot-supabase.md')).toContain('## Écarts');
+  });
+
+  it('la configuration livrée ne bouge pas : mode classique, interrupteur à false', () => {
+    expect(JSON.parse(read('pipeline/config/sources.json')).mode).toBe('classique');
+    expect(loadArticlesConfig().enabled).toBe(false);
+  });
+});

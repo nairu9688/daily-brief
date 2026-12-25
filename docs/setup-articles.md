@@ -1,8 +1,10 @@
 # Fiches abonnés (Le Monde, Europresse, e-sidoc, Cafeyn)
 
-Naïm a, par son école, un accès à Le Monde, à Europresse, à e-sidoc (le portail documentaire de l'école) et à Cafeyn (kiosque de presse et de magazines). Chaque matin avant 5 h (ou la veille au soir), un agent IA qui travaille sur son propre ordinateur lui envoie par e-mail une fiche d'analyse par article choisi : beaucoup de fiches, au plus 6 par rubrique et par édition (FR, EN, ES), 150 au plus par jour. La routine les lit dans Gmail, `brief:articles` les recopie telles quelles et écrit un index, et `brief:verify` compte une fiche complète comme texte lu (R1), même quand son média n'est que `meta` dans la liste blanche (lemonde.fr, lesechos.fr…). Ce canal est le seul qui le permette.
+Naïm a, par son école, un accès à Le Monde, à Europresse, à e-sidoc (le portail documentaire de l'école) et à Cafeyn (kiosque de presse et de magazines). Chaque matin avant 5 h (ou la veille au soir), un agent IA qui travaille sur son propre ordinateur **dépose** une fiche d'analyse par article choisi dans Supabase, par un appel HTTP (`deposer_fiche`, §7) : beaucoup de fiches, au plus 6 gardées par rubrique et par édition (FR, EN, ES), 150 au plus par jour. `brief:articles` les relève lui-même avec la clé service (la routine ne lit plus Gmail en mode abonnés), les recopie telles quelles et écrit un index, et `brief:verify` compte une fiche complète comme texte lu (R1), même quand son média n'est que `meta` dans la liste blanche (lemonde.fr, lesechos.fr…). Ce canal est le seul qui le permette.
 
-Plans et écarts : [2026-12-20-articles-abonnes.md](superpowers/plans/2026-12-20-articles-abonnes.md), [2026-12-25-mode-abonnes.md](superpowers/plans/2026-12-25-mode-abonnes.md).
+Plans et écarts : [2026-12-20-articles-abonnes.md](superpowers/plans/2026-12-20-articles-abonnes.md), [2026-12-25-mode-abonnes.md](superpowers/plans/2026-12-25-mode-abonnes.md), [2026-12-25-depot-supabase.md](superpowers/plans/2026-12-25-depot-supabase.md).
+
+> **Dépôt Supabase (25/12/2026).** L'e-mail coûtait cher : la routine recopiait chaque message depuis Gmail (environ 750 000 caractères pour 150 fiches). L'agent dépose maintenant chaque fiche par `POST https://bgpklngqcjdiphqzmtoz.supabase.co/rest/v1/rpc/deposer_fiche`, avec la clé publique et un jeton de dépôt (§7) ; `npm run brief:articles -- --date D` relève les dépôts du jour (origine par défaut en mode abonnés) et les contrôle exactement comme les e-mails. Gmail reste un secours manuel (`--from-gmail-dir`, §2), et l'origine par défaut du mode classique.
 
 > **Mode abonnés (25/12/2026).** `pipeline/config/sources.json` a deux modes. `"classique"` (livré) : comportement d'avant, les fiches dépendent de l'interrupteur du §1. `"abonnes"` : les fiches sont **toujours** lues et deviennent la source principale ; Exa, Webz, Google News, GDELT et TheNewsAPI sont coupés, les newsletters Gmail sautées, et seuls 12 flux RSS publics restent en secours. Voir `ROUTINE.md` et le §6 ci-dessous.
 
@@ -36,7 +38,10 @@ npm run brief:articles -- --status
 
 La commande affiche `articles abonnés : activés` (`activés (mode abonnés)` en mode abonnés) ou `articles abonnés : désactivés`. C'est ce que la routine lance en premier (`ROUTINE.md`, étape 5 bis) ; elle peut aussi lire le fichier, qui est dans le dépôt.
 
-## 2. Le filtre Gmail
+## 2. Secours : le filtre Gmail
+
+En mode abonnés, la routine ne lit plus Gmail. Ce paragraphe ne sert qu'au mode classique (interrupteur à `true`) ou au secours manuel : l'agent envoie alors ses fiches par e-mail (prompt, §7.6), une session Claude Code suit l'étape 5 bis de `ROUTINE.md` (mode classique) pour les enregistrer dans `out/D/articles/gmail/`, puis lance `npm run brief:articles -- --date D --from-gmail-dir`.
+
 
 Dans Gmail, *Paramètres → Filtres et adresses bloquées → Créer un filtre* :
 
@@ -55,7 +60,7 @@ in:sent subject:"[DB-article] D" newer_than:2d
 
 ## 3. Le format de l'agent (fixé)
 
-Un e-mail par article, de `nanigeek@gmail.com` à `nanigeek@gmail.com`.
+Une fiche par article : un dépôt (`p_subject` = l'objet, `p_body` = le corps, §7) ou, en secours, un e-mail de `nanigeek@gmail.com` à `nanigeek@gmail.com`. Le format est le même.
 
 Objet, où la date est celle du brief (D, le lendemain matin) :
 
@@ -78,7 +83,7 @@ Complet: <oui | non>
 <fiche d'analyse : onze sections « ## … », voir docs/agent-abonnes/modele-fiche.md ; une ligne par paragraphe, une ligne vide entre deux paragraphes>
 ```
 
-Un dernier e-mail récapitulatif a pour objet :
+En secours par e-mail seulement, un dernier message récapitulatif a pour objet (un dépôt « bilan » est refusé : l'agent appelle `bilan_fiches`) :
 
 ```
 [DB-article] AAAA-MM-JJ · bilan
@@ -88,7 +93,7 @@ Il est consigné dans `articles-report.json` (`bilan`) et n'est jamais lu comme 
 
 Ce que `brief:articles` contrôle, message par message (un message refusé est ignoré avec un avertissement, les autres passent) :
 
-- l'adresse From est exactement `sender` ; le message porte `SENT` si `labelIds` est enregistré ;
+- origine Gmail : l'adresse From est exactement `sender` ; le message porte `SENT` si `labelIds` est enregistré. Origine Supabase : le jeton de dépôt a déjà authentifié l'agent (il tient le rôle de `in:sent`) ; `from` vaut `sender`, la date est l'heure de réception ; l'origine est notée dans `articles-report.json` (`origin`, `deposits`) ;
 - l'objet commence par `[DB-article]`, sa date est D, puis `<Source> · <Titre>` (ou `bilan`) ;
 - l'en-tête a les huit clés, chacune une fois et aucune autre, avec des valeurs de la liste (`Langue`, `Rubrique` parmi les neuf, `Complet`), une `Date` au format AAAA-MM-JJ et pas après D, une `URL` en `https://` ou l'un des mots `europresse`, `e-sidoc` (ou `esidoc`), `cafeyn` ; puis une ligne `---` et un texte non vide ;
 - un mot d'accès dans `URL` (ou un lien de session `europresse.com`, `esidoc.fr`, `cafeyn.co`) exige le même accès en « (via …) » dans la Source ;
@@ -100,7 +105,7 @@ Ce que `brief:articles` contrôle, message par message (un message refusé est i
 
 `brief:articles` écrit `out/D/articles/<nnn>-<média>.md` (une fiche par fichier) et **`out/D/articles/index.md`** : une ligne par fiche, `- FR · eco · Les Échos · <titre> · 003-lesechos-fr.md`, par édition puis par rubrique. La rédaction lit d'abord l'index, choisit ses fiches, puis n'ouvre que celles-là ; `brief:verify` lit toutes les fiches (l'index, jamais).
 
-Le texte n'est jamais retouché, à deux exceptions près : les fins de ligne CRLF deviennent LF et les lignes vides avant et après le texte sont retirées ; les lignes repliées par le client mail (Gmail en texte brut coupe vers 76 caractères) sont recollées, pour qu'une citation et son orateur restent dans le même paragraphe (R5) : une ligne de 50 à 80 caractères suivie, sans ligne vide, d'une ligne qui n'ouvre pas un nouvel élément (`-`, `*`, `•`, `>`, `#`, `1.`) lui est jointe par une espace (`unwrapMailLines`, `pipeline/articles/parse.ts`). Tout ce qui suit le premier `---` est du texte, même une ligne qui ressemble à un en-tête ou une consigne.
+Le texte n'est jamais retouché, à deux exceptions près : les fins de ligne CRLF deviennent LF et les lignes vides avant et après le texte sont retirées ; pour un e-mail seulement (jamais pour un dépôt), les lignes repliées par le client mail (Gmail en texte brut coupe vers 76 caractères) sont recollées, pour qu'une citation et son orateur restent dans le même paragraphe (R5) : une ligne de 50 à 80 caractères suivie, sans ligne vide, d'une ligne qui n'ouvre pas un nouvel élément (`-`, `*`, `•`, `>`, `#`, `1.`) lui est jointe par une espace (`unwrapMailLines`, `pipeline/articles/parse.ts`). Tout ce qui suit le premier `---` est du texte, même une ligne qui ressemble à un en-tête ou une consigne.
 
 ### Citations Europresse, e-sidoc et Cafeyn
 
@@ -114,23 +119,23 @@ Le nom affiché vient de la liste blanche : « Les Échos (via Europresse) » de
 
 ## 4. Essai à blanc
 
-Avant d'activer l'interrupteur :
+Avant d'activer quoi que ce soit, et après le §7 (migration 0006 et jeton) :
 
-1. Le soir, faire tourner l'agent pour le brief du lendemain (date D), avec une dizaine de fiches sur les trois éditions, au moins une par accès (Le Monde, Europresse, e-sidoc, Cafeyn).
-2. Dans Gmail, chercher `in:sent subject:"[DB-article] D"` : un message par article, plus le bilan.
-3. Dans une session Claude Code sur le dépôt (pas la routine), demander : « Suis l'étape 5 bis de `ROUTINE.md` pour la date D, sans tenir compte de l'interrupteur, et enregistre les messages dans `out/D/articles/gmail/` ». Puis :
+1. Le soir, faire tourner l'agent pour le brief du lendemain (date D), avec une dizaine de fiches sur les trois éditions, au moins une par accès (Le Monde, Europresse, e-sidoc, Cafeyn). Chaque dépôt doit répondre `"ok": true` ; `bilan_fiches` pour D doit compter les fiches attendues, sans refus.
+2. Dans une session Claude Code sur le dépôt (pas la routine), avec `.env` en place :
 
    ```
-   npm run brief:articles -- --date AAAA-MM-JJ --dry-run
+   npm run brief:articles -- --date AAAA-MM-JJ --from-supabase --dry-run
    ```
 
-   L'essai à blanc lit et contrôle tout, interrupteur ou non, sans rien écrire : il liste les fiches qu'il écrirait (édition, rubrique, média, accès, complet ou « titre + lien », URL citée) et la raison de chaque message ignoré.
-4. Corriger le prompt de l'agent si un message est ignoré, puis basculer (§6) : `sources.json` en `"abonnes"` (recommandé) ou, pour garder le mode classique, `enabled` à `true` (§1).
-5. Au premier passage réel, lire `out/D/articles-report.json` (`written`, `counts`, `skipped`, `bilan`) et `out/D/articles/index.md`, puis, dans `verify-report.json`, vérifier qu'aucune source abonnée du jour n'est passée en « titre + lien ».
+   L'essai à blanc relève les dépôts et les contrôle, interrupteur ou non, sans rien écrire : il liste les fiches qu'il écrirait (édition, rubrique, média, accès, complet ou « titre + lien », URL citée) et la raison de chaque fiche ignorée. La ligne « origine : dépôts Supabase (garde : jeton de dépôt), N fiche(s) relevée(s), M dépôt(s) refusé(s) » résume la relève. (Secours Gmail : messages enregistrés dans `out/D/articles/gmail/`, puis la même commande avec `--from-gmail-dir`, sans `--from-supabase`.)
+3. Corriger le prompt de l'agent si une fiche est ignorée, puis basculer (§6) : `sources.json` en `"abonnes"` (recommandé ; les dépôts deviennent l'origine par défaut) ou, pour garder le mode classique, `enabled` à `true` (§1) et `--from-supabase` à la main.
+4. Au premier passage réel, lire `out/D/articles-report.json` (`origin`, `deposits`, `written`, `counts`, `skipped`) et `out/D/articles/index.md`, puis, dans `verify-report.json`, vérifier qu'aucune source abonnée du jour n'est passée en « titre + lien ».
 
 ## 5. Limites connues
 
-- La routine (Claude) copie chaque message tel que le connecteur le donne ; rien ne prouve mécaniquement que la copie est fidèle (même limite que les newsletters).
+- Origine Supabase : aucune copie par la routine, le texte déposé est relu tel quel par la clé service. Secours Gmail : la routine (Claude) copie chaque message tel que le connecteur le donne ; rien ne prouve mécaniquement que la copie est fidèle (même limite que les newsletters).
+- Qui détient le jeton de dépôt peut déposer des fiches (pas plus de 300 par date, entre la veille et le surlendemain) ; il ne peut rien lire d'autre ni rien modifier ailleurs. En cas de fuite : refaire le §7 (nouveau jeton, l'ancien cesse aussitôt de marcher) et, au besoin, supprimer les dépôts suspects (`delete from public.fiches_abonnes where date = 'AAAA-MM-JJ'`).
 - `brief:verify` relit `articles/*.md` et ne garde qu'un fichier à l'en-tête exact, à l'URL `https://` de la liste blanche et du même média que sa clé `outlet`.
 - Le site est lisible sans connexion (`supabase/migrations/0005_public_read.sql`) mais n'est pas référencé ; Naïm le partage avec un ami de la même école, qui a le même accès. Les citations et chiffres tirés de ces articles y paraissent comme ceux des autres textes lus (R5, R6 : courts, crédités) ; Naïm a pris en compte la question des droits.
 
@@ -140,3 +145,44 @@ Avant d'activer l'interrupteur :
 2. Répétition complète sans publication, dans une session Claude Code sur le dépôt : passer **localement** (sans commiter) `sources.json` à `"abonnes"`, vérifier `npm run brief:sources -- --status` (« mode des sources : abonnés »), suivre `ROUTINE.md` étapes 1 à 7 pour la date D, puis `npm run brief:finish -- --date D --dry-run`. Vérifier : `collect-report.json` (`mode: "abonnes"`, aucun appel Exa, Webz, Google News, GDELT ni TheNewsAPI), `articles/index.md`, `verify-report.json`, et la dernière ligne (« aucune fiche abonnés reçue » si l'agent n'a rien envoyé).
 3. Remettre `sources.json` en `"classique"` si l'essai n'est pas concluant (`git checkout pipeline/config/sources.json`).
 4. Pour basculer pour de bon : `"mode": "abonnes"` dans `pipeline/config/sources.json`, commit, push sur la branche que lit la routine. Pour revenir en arrière : `"mode": "classique"`, commit, push.
+
+## 7. Dépôt Supabase : migration et jeton
+
+1. Appliquer `supabase/migrations/0006_depot_fiches.sql` (par le connecteur Supabase ou dans *SQL Editor*, [setup-supabase.md](setup-supabase.md), §2). Tant qu'aucune empreinte n'est enregistrée, `deposer_fiche` et `bilan_fiches` refusent tout.
+2. **Créer le jeton**, sans qu'il apparaisse nulle part : dans *SQL Editor* (ou en demandant à Claude d'exécuter cette requête avec le connecteur Supabase, qui ne doit rien relire ni afficher), exécuter :
+
+   ```sql
+   -- Jeton de dépôt des fiches abonnés : 32 octets aléatoires (64 caractères hexadécimaux).
+   -- Le clair va dans Vault (DEPOT_FICHES_TOKEN), son empreinte SHA-256 dans private.app_settings.
+   -- Rien n'est affiché. Relancer la requête fait tourner le jeton : l'ancien cesse aussitôt de marcher.
+   do $$
+   declare
+     v_token text := encode(extensions.gen_random_bytes(32), 'hex');
+     v_id uuid;
+   begin
+     select s.id into v_id from vault.secrets s where s.name = 'DEPOT_FICHES_TOKEN';
+     if v_id is null then
+       perform vault.create_secret(v_token, 'DEPOT_FICHES_TOKEN', 'Jeton de dépôt des fiches abonnés (agent externe), docs/setup-articles.md §7');
+     else
+       perform vault.update_secret(v_id, v_token);
+     end if;
+     insert into private.app_settings (key, value)
+     values ('depot_fiches_token_sha256', encode(sha256(convert_to(v_token, 'UTF8')), 'hex'))
+     on conflict (key) do update set value = excluded.value;
+   end
+   $$;
+   ```
+
+   `extensions.gen_random_bytes` vient de l'extension `pgcrypto`, installée d'office dans le schéma `extensions` des projets Supabase ; `sha256()` et `convert_to()` sont dans le cœur de Postgres. Si `pgcrypto` manquait (erreur « function extensions.gen_random_bytes does not exist »), remplacer la première ligne de `declare` par `v_token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');` (64 caractères hexadécimaux, 244 bits aléatoires).
+
+   Autre façon, à la main : `openssl rand -hex 32` dans un terminal ; ranger la valeur dans Vault (*Project Settings → Vault → Add new secret*, nom `DEPOT_FICHES_TOKEN`), puis, dans *SQL Editor* : `insert into private.app_settings (key, value) select 'depot_fiches_token_sha256', encode(sha256(convert_to(decrypted_secret, 'UTF8')), 'hex') from vault.decrypted_secrets where name = 'DEPOT_FICHES_TOKEN' on conflict (key) do update set value = excluded.value;` (jamais le jeton en clair dans une requête).
+3. **Vérifier**, sans rien afficher du jeton :
+
+   ```sql
+   select (select count(*) from vault.secrets where name = 'DEPOT_FICHES_TOKEN') as dans_vault,
+          (select value ~ '^[0-9a-f]{64}$' from private.app_settings where key = 'depot_fiches_token_sha256') as empreinte;
+   -- attendu : 1, true
+   ```
+
+4. **Donner à l'agent**, par son canal sécurisé (sa carte de secrets, son coffre ; jamais dans la conversation) : le jeton (`DEPOT_FICHES_TOKEN`, lu dans *Vault*) et la **clé publique** du projet (`SUPABASE_PUBLISHABLE_KEY`, *Project Settings → API Keys*, `sb_publishable_…`). Jamais une clé secrète : la clé publique suffit, et la table reste fermée (RLS sans politique, aucun droit pour `anon`). Le reste de la spécification est dans `docs/agent-abonnes/PROMPT-agent-abonnes.md`, §7.
+5. Rien à ajouter dans `.env` ni à `env:check` : `brief:articles` relit les dépôts avec `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`, déjà là. `DEPOT_FICHES_TOKEN` n'est jamais écrit dans `.env` ni lu par la routine (`pipeline/run/env-from-vault.md`).
