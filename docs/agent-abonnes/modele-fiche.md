@@ -1,9 +1,9 @@
-# Modèle vierge d'un e-mail « fiche d'analyse »
+# Modèle vierge d'une fiche d'analyse
 
-Un e-mail par article. Copier le bloc ci-dessous, remplacer **chaque** `<…>` (chevrons compris), puis contrôler le brouillon avec `python3 valider-fiche.py brouillon.txt` avant l'envoi.
+Une fiche par article, déposée par l'appel `deposer_fiche` (`PROMPT-agent-abonnes.md`, §7). Copier le bloc ci-dessous dans un fichier `brouillon.txt`, remplacer **chaque** `<…>` (chevrons compris), contrôler avec `python3 valider-fiche.py brouillon.txt --date <D>`, puis déposer avec `python3 valider-fiche.py brouillon.txt --date <D> --deposer`.
 
-- **Objet** de l'e-mail : la première ligne, sans le mot « Objet: ».
-- **Corps** de l'e-mail : tout le reste, à partir de `Source:`, en texte simple (pas de mise en forme, pas de pièce jointe).
+- **Objet** (`p_subject`) : la première ligne, sans le mot « Objet: ».
+- **Corps** (`p_body`) : tout le reste, à partir de `Source:`, en texte simple.
 - Pas de ligne vide ni d'espace avant les clés de l'en-tête ; les huit clés, chacune une fois, puis une ligne `---` seule.
 - Une ligne par paragraphe ou par élément de liste, et une ligne vide entre deux paragraphes. Ne coupez jamais vous-même une phrase sur deux lignes.
 - Ne laissez aucune section vide : écrivez « Aucun. », « Aucune citation exacte retenue. » ou « Rien de nouveau. ».
@@ -87,16 +87,4 @@ Longueur : environ <N> mots.
 <ce qui manque, ce qui est incertain, ce qui n'a pas pu être lu.>
 ```
 
-Le dernier e-mail du matin, le bilan :
-
-```text
-Objet: [DB-article] <AAAA-MM-JJ du brief> · bilan
-
-Bilan du <AAAA-MM-JJ>
-Fiches envoyées : <N> (FR : <n> ; EN : <n> ; ES : <n>) (Le Monde : <n> ; Europresse : <n> ; e-sidoc : <n> ; Cafeyn : <n>)
-Rubriques couvertes : <FR pol n, int n, eco n, ent n, dro n, tec n, env n, cul n, spo n ; EN … ; ES …>
-Médias hors liste : <aucun | noms>
-Articles ouverts mais non retenus : <n> (<raison courte>)
-Incidents : <aucun | site ou article indisponible, et pourquoi>
-Fin du travail : <HH:MM> (heure de Paris)
-```
+Pas de fiche « bilan » à déposer : en fin de travail, appeler `bilan_fiches` (`python3 valider-fiche.py --bilan --date <D>`, `PROMPT-agent-abonnes.md`, §7.5 et §10) et garder le récapitulatif dans son propre journal.

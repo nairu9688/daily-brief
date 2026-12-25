@@ -1,10 +1,10 @@
 # Exemple de fiche d'analyse (FICTIF)
 
-> **Tout est inventé dans cet exemple** : l'article, son titre, son URL, la journaliste, les personnes citées, les chiffres et les citations. Il n'existe aucun article du Monde de ce titre. Il sert seulement à montrer la forme exacte d'un e-mail que `brief:articles` accepte et que `valider-fiche.py` déclare « OK ».
+> **Tout est inventé dans cet exemple** : l'article, son titre, son URL, la journaliste, les personnes citées, les chiffres et les citations. Il n'existe aucun article du Monde de ce titre. Il sert seulement à montrer la forme exacte d'une fiche que `brief:articles` accepte et que `valider-fiche.py` déclare « OK ».
 
 Situation imaginée : le brief du **dimanche 27 décembre 2026** (date D). L'agent a lu le matin, avant 5 h, une analyse du Monde parue la veille, le 26 décembre.
 
-Dans Gmail : **À** l'adresse du compte (lui-même), **Objet** = la première ligne ci-dessous sans « Objet: », **corps** = tout le reste, en texte simple. Le bloc ci-dessous est le brouillon complet tel que le script le lit (`python3 valider-fiche.py exemple-fiche.md`).
+Au dépôt (`deposer_fiche`, `PROMPT-agent-abonnes.md`, §7) : `p_date` = la date de l'objet, `p_subject` = la première ligne ci-dessous sans « Objet: », `p_body` = tout le reste, à partir de `Source:`. Le bloc ci-dessous est le brouillon complet tel que le script le lit (`python3 valider-fiche.py exemple-fiche.md`, puis `--date 2026-12-27 --deposer` pour le déposer).
 
 ```text
 Objet: [DB-article] 2026-12-27 · Le Monde · Budget 2027 : la Cour des comptes juge la trajectoire de déficit fragile (exemple fictif)
@@ -81,16 +81,15 @@ L'avis de la Cour des comptes est nouveau : il n'était pas connu avant le 24 d�
 L'article ne détaille pas la répartition des 40 milliards d'euros entre État, Sécurité sociale et collectivités. La position de l'opposition est résumée par la journaliste, sans citation directe. L'écart avec le chiffre des Échos n'est pas tranché.
 ```
 
-Le bilan du matin, envoyé en dernier, ressemblerait à ceci (son corps est libre, il n'est jamais lu comme source) :
+La réponse de `deposer_fiche` à ce dépôt :
 
-```text
-Objet: [DB-article] 2026-12-27 · bilan
+```json
+{ "ok": true, "id": "3f0c2a8e-…", "status": "accepted", "duplicate": false, "errors": [] }
+```
 
-Bilan du 2026-12-27 (exemple fictif)
-Fiches envoyées : 1 (FR : 1 ; EN : 0 ; ES : 0) (Le Monde : 1 ; Europresse : 0 ; e-sidoc : 0 ; Cafeyn : 0)
-Rubriques couvertes : FR eco 1
-Médias hors liste : aucun
-Articles ouverts mais non retenus : 0
-Incidents : aucun
-Fin du travail : 04:42 (heure de Paris)
+En fin de travail, `bilan_fiches` pour le 2026-12-27 répondrait :
+
+```json
+{ "ok": true, "date": "2026-12-27", "total": 1, "accepted": 1, "rejected": 0, "plafond": 300,
+  "par_langue": { "fr": { "économie": 1 } }, "refus": [] }
 ```
