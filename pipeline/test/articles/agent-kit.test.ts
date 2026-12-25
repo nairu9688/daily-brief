@@ -201,3 +201,34 @@ describe.skipIf(!python)('valider-fiche.py', () => {
     expect(accepted(subject(), text(), D)).toBe(true);
   });
 });
+
+describe('PROMPT-agent-abonnes.md', () => {
+  const prompt = readFileSync(join(KIT, 'PROMPT-agent-abonnes.md'), 'utf8');
+
+  it('chaque nom de média du §9 est reconnu par brief:articles', async () => {
+    const { resolveOutlet } = await import('../../articles/parse');
+    const { loadWhitelist } = await import('../../lib/whitelist');
+    const wl = loadWhitelist(WHITELIST_PATH);
+    const aliases = JSON.parse(readFileSync(ARTICLES_PATH, 'utf8')).outletAliases;
+    const section = prompt.split('## 9.')[1].split('## 10.')[0];
+    const names = [...section.matchAll(/^- \*\*[^*]+\*\* : (.+)$/gm)].flatMap((m) => [...m[1].matchAll(/`([^`]+)`/g)].map((n) => n[1]));
+    expect(names.length).toBeGreaterThan(40);
+    for (const n of names) {
+      expect(resolveOutlet(n, wl, aliases), n).not.toBeNull();
+      expect(resolveOutlet(`${n} (via Europresse)`, wl, aliases), n).not.toBeNull();
+    }
+  });
+
+  it('reprend les plafonds de articles.json, l’horaire et les onze sections du script', () => {
+    const c = JSON.parse(readFileSync(ARTICLES_PATH, 'utf8'));
+    expect(prompt).toContain(`**Au plus ${c.maxPerDay} articles par jour**`);
+    expect(prompt).toContain(`**au plus ${c.maxEuropresse} lus sur Europresse ou Eureka**`);
+    expect(prompt).toContain(c.sender);
+    expect(prompt).toContain('05:13');
+    const script = readFileSync(SCRIPT, 'utf8');
+    const sections = /SECTIONS = \[([\s\S]*?)\]/.exec(script)![1].match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
+    expect(sections).toHaveLength(11);
+    const block = prompt.split('### 7.2 Corps')[1].split('## 8.')[0];
+    expect([...block.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(sections);
+  });
+});
