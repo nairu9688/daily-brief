@@ -221,8 +221,8 @@ describe('PROMPT-agent-abonnes.md', () => {
 
   it('reprend les plafonds de articles.json, l’horaire et les onze sections du script', () => {
     const c = JSON.parse(readFileSync(ARTICLES_PATH, 'utf8'));
-    expect(prompt).toContain(`**Au plus ${c.maxPerDay} articles par jour**`);
-    expect(prompt).toContain(`**au plus ${c.maxEuropresse} lus sur Europresse ou Eureka**`);
+    expect(prompt).toContain(`**au plus ${c.maxPerDay} fiches par jour**`);
+    expect(prompt).toContain(`**au plus ${c.maxEuropresse} venant d'Europresse ou d'Eureka**`);
     expect(prompt).toContain(c.sender);
     expect(prompt).toContain('05:13');
     const script = readFileSync(SCRIPT, 'utf8');

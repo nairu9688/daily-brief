@@ -95,6 +95,6 @@ Objet: [DB-article] <AAAA-MM-JJ du brief> · bilan
 Bilan du <AAAA-MM-JJ>
 Fiches envoyées : <N> (Le Monde : <n> ; Europresse : <n> ; Eureka : <n>)
 Articles ouverts mais non retenus : <n> (<raison courte>)
-Incidents : <aucun | reconnexion demandée | captcha | site indisponible…>
+Incidents : <aucun | site ou article indisponible, et pourquoi>
 Fin du travail : <HH:MM> (heure de Paris)
 ```
