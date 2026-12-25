@@ -234,7 +234,7 @@ describe('répétition de la routine sur la fixture', () => {
       expect(JSON.parse(readFileSync(join(off.dayDir, 'articles-report.json'), 'utf8'))).toMatchObject({ enabled: false, written: [] });
       await resetData(db);
       const leftover = await rehearse(fakeTts(), { draft, articles: { enabled: false, messages: [subMessage()], leftover: true } });
-      expect(readdirSync(join(leftover.dayDir, 'articles')).filter((f) => f.endsWith('.md'))).toHaveLength(1);
+      expect(readdirSync(join(leftover.dayDir, 'articles')).filter((f) => f.endsWith('.md') && f !== 'index.md')).toHaveLength(1);
       expect(lemonde(leftover.dayDir)).toMatchObject({ source: { readFull: false }, quote: null });
     });
 

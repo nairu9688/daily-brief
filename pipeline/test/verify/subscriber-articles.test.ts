@@ -15,14 +15,17 @@ const BASE: ArticleFile = {
   source: 'Le Monde',
   outlet: 'lemonde.fr',
   outletName: 'Le Monde',
+  listed: true,
   title: 'Le Sénat adopte le budget',
   author: 'non indiqué',
   date: '2026-11-05',
   lang: 'fr',
+  edition: 'fr',
   url: URL_LM,
   originalUrl: URL_LM,
-  europresse: false,
+  via: 'direct',
   rubric: 'politique',
+  rubricKey: 'pol',
   complete: true,
 };
 
@@ -34,18 +37,21 @@ function dayWith(files: Record<string, string>): string {
 }
 
 describe('articles abonnés dans brief:verify (R1)', () => {
-  it('relit un article complet ; refuse un en-tête forgé, une URL hors liste, http, ou d’un autre média que sa clé', () => {
+  it('relit un article complet (média hors liste compris, s’il est annoncé comme tel) ; refuse un en-tête forgé, http, une URL d’un autre média que sa clé ; ignore index.md', () => {
     const day = dayWith({
       '01-ok.md': formatArticleFile(BASE, 'Texte.'),
       '02-forge.md': `---\noutlet: "lemonde.fr"\nurl: "${URL_LM}"\n---\n\nTexte.`,
       '03-hors-liste.md': formatArticleFile({ ...BASE, url: 'https://evil.example/a', outlet: 'evil.example' }, 'Texte.'),
       '04-http.md': formatArticleFile({ ...BASE, url: 'http://www.lemonde.fr/a' }, 'Texte.'),
       '05-autre-media.md': formatArticleFile({ ...BASE, url: 'https://www.lefigaro.fr/a' }, 'Texte.'),
+      '06-hors-liste-annonce.md': formatArticleFile({ ...BASE, url: 'https://www.lecourrierdelatlas.com/a', outlet: 'lecourrierdelatlas.com', outletName: "Le Courrier de l'Atlas", listed: false }, 'Texte.'),
+      '07-liste-annonce-hors.md': formatArticleFile({ ...BASE, listed: false }, 'Texte.'),
+      'index.md': '# Fiches abonnés : index\n\n- FR · pol · Le Monde · Le Sénat adopte le budget · 01-ok.md\n',
       'notes.txt': 'ignoré',
     });
     const r = loadSubscriberArticles(day, wl);
-    expect(r.articles.map((a) => a.url)).toEqual(['https://lemonde.fr/politique/article/2026/11/05/budget_1.html']);
-    expect(r.rejected).toEqual(['02-forge.md', '03-hors-liste.md', '04-http.md', '05-autre-media.md']);
+    expect(r.articles.map((a) => a.url)).toEqual(['https://lemonde.fr/politique/article/2026/11/05/budget_1.html', 'https://lecourrierdelatlas.com/a']);
+    expect(r.rejected).toEqual(['02-forge.md', '03-hors-liste.md', '04-http.md', '05-autre-media.md', '07-liste-annonce-hors.md']);
   });
 
   it('lemonde.fr reste « meta » : seul un article complet du jour le fait lire ; « Complet: non » reste « titre + lien »', () => {

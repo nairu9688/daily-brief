@@ -2,13 +2,16 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ARTICLES_PATH, loadArticlesConfig } from '../../articles/config';
+import { ARTICLES_PATH, articlesSwitch, loadArticlesConfig } from '../../articles/config';
+import { SOURCES_PATH } from '../../lib/sources-mode';
 import { parseArticleFile } from '../../articles/article-file';
-import { parseArticleText, parseSubject, unwrapMailLines } from '../../articles/parse';
+import { channelOf, editionOf, parseArticleText, parseSubject, unwrapMailLines } from '../../articles/parse';
 import { checkQuote } from '../../verify/quotes';
 import { checkStat } from '../../verify/numbers';
 import { runArticles } from '../../articles/run-articles';
-import { loadSourceTexts } from '../../verify/sources';
+import { loadSourceTexts, loadSubscriberArticles } from '../../verify/sources';
+import { loadWhitelist } from '../../lib/whitelist';
+import { WHITELIST_PATH } from '../helpers';
 import { runCli } from '../run-cli';
 
 const DAY = '2026-11-06';
@@ -41,6 +44,13 @@ function config(dir: string, patch: Record<string, unknown> = {}): string {
   return path;
 }
 
+/** Fichier sources.json de test (mode classique ou abonnes). */
+function sources(dir: string, mode: 'classique' | 'abonnes'): string {
+  const path = join(dir, 'sources.json');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(SOURCES_PATH, 'utf8')), mode }));
+  return path;
+}
+
 function day(messages: Msg[], extra: (gmail: string) => void = () => {}) {
   const outDir = mkdtempSync(join(tmpdir(), 'articles-'));
   const gmail = join(outDir, DAY, 'articles', 'gmail');
@@ -53,19 +63,29 @@ const mdFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) 
 const reasons = (r: ReturnType<typeof runArticles>) => r.report.skipped.map((s) => [s.file, s.reason.split(' (')[0].split(' :')[0]]);
 
 describe('configuration des articles abonnés', () => {
-  it('le dépôt livre l’interrupteur, l’adresse de Naïm et les plafonds (15 articles, 8 Europresse)', () => {
+  it('le dépôt livre l’interrupteur, l’adresse de Naïm et les plafonds (6 fiches par rubrique et par édition, 150 par jour)', () => {
     const c = loadArticlesConfig();
     expect(typeof c.enabled).toBe('boolean');
     expect(c.sender).toBe(ME);
-    expect(c.maxPerDay).toBe(15);
-    expect(c.maxEuropresse).toBe(8);
+    expect(c.maxPerRubric).toBe(6);
+    expect(c.maxPerDay).toBe(150);
+    expect(c.maxTextChars).toBe(60000);
+    expect(c).not.toHaveProperty('maxEuropresse');
   });
 
-  it('refuse un plafond au-delà de 15 ou de 8, une adresse illisible, un alias hors domaine', () => {
+  it('refuse un plafond hors bornes, l’ancien plafond Europresse, une adresse illisible, un alias hors domaine', () => {
     const dir = mkdtempSync(join(tmpdir(), 'articles-config-'));
-    for (const patch of [{ maxPerDay: 16 }, { maxEuropresse: 9 }, { sender: 'pas une adresse' }, { outletAliases: { X: 'https://x.fr' } }]) {
+    for (const patch of [{ maxPerDay: 301 }, { maxPerRubric: 21 }, { maxPerRubric: 0 }, { maxEuropresse: 8 }, { sender: 'pas une adresse' }, { outletAliases: { X: 'https://x.fr' } }]) {
       expect(() => loadArticlesConfig(config(dir, patch)), JSON.stringify(patch)).toThrow();
     }
+  });
+
+  it('interrupteur effectif : enabled de articles.json en mode classique, toujours activé en mode abonnés', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'articles-switch-'));
+    const off = config(dir, { enabled: false });
+    expect(articlesSwitch(off, sources(dir, 'classique'))).toMatchObject({ enabled: false, mode: 'classique' });
+    expect(articlesSwitch(off, sources(dir, 'abonnes'))).toMatchObject({ enabled: true, mode: 'abonnes' });
+    expect(articlesSwitch(config(dir, { enabled: true }), sources(dir, 'classique'))).toMatchObject({ enabled: true, mode: 'classique' });
   });
 });
 
@@ -83,6 +103,31 @@ describe('lecture d’un message', () => {
     expect(r).toEqual({ ok: true, header: { source: 'Le Monde', title: 'Le Sénat adopte le budget', author: 'Claire Gatinois', date: '2026-11-05', lang: 'fr', url: LEMONDE, rubric: 'politique', complete: true }, body: BODY });
   });
 
+  it('neuf rubriques (« entreprise » → ent) ; URL d’origine ou canal sans URL : europresse, e-sidoc, cafeyn', () => {
+    const r = parseArticleText(articleText({ Rubrique: 'Entreprise' }));
+    expect(r.ok && r.header.rubric).toBe('entreprise');
+    for (const [u, c] of [['europresse', 'europresse'], ['E-sidoc', 'e-sidoc'], ['esidoc', 'e-sidoc'], ['Cafeyn', 'cafeyn']]) {
+      const t = parseArticleText(articleText({ URL: u }));
+      expect(t.ok && t.header.url, u).toBe(c);
+    }
+    expect(channelOf('Les Échos (via Europresse)')).toBe('europresse');
+    expect(channelOf('Le Point (via e-sidoc)')).toBe('e-sidoc');
+    expect(channelOf('Le Point (via E-Sidoc)')).toBe('e-sidoc');
+    expect(channelOf('Télérama (via Cafeyn)')).toBe('cafeyn');
+    expect(channelOf('Le Monde')).toBeNull();
+    expect(channelOf('Le Point (via Eureka)')).toBeNull();
+  });
+
+  it('édition d’une fiche : langue, et pays du média pour l’espagnol (R2 : ES = médias espagnols)', () => {
+    expect(editionOf('fr', 'FR')).toBe('fr');
+    expect(editionOf('fr', 'BE')).toBe('fr');
+    expect(editionOf('en', 'US')).toBe('en');
+    expect(editionOf('en', 'GB')).toBe('en');
+    expect(editionOf('es', 'ES')).toBe('es');
+    expect(editionOf('es', 'AR')).toBe('fr');
+    expect(editionOf('es', undefined)).toBe('fr');
+  });
+
   it('en-tête mal formé : clé manquante, inconnue ou en double, valeur hors liste, pas de séparateur, texte vide', () => {
     const bad = [
       articleText({ Auteur: undefined }),
@@ -90,6 +135,8 @@ describe('lecture d’un message', () => {
       `Source: Le Monde\n${articleText()}`,
       articleText({ Langue: 'de' }),
       articleText({ Rubrique: 'faits divers' }),
+      articleText({ Rubrique: 'entreprises' }),
+      articleText({ URL: 'eureka' }),
       articleText({ Complet: 'peut-être' }),
       articleText({ Date: '05/11/2026' }),
       articleText({ URL: 'http://www.lemonde.fr/a' }),
@@ -109,8 +156,8 @@ describe('runArticles', () => {
     const r = runArticles({ outDir, date: DAY, configPath });
     expect(r.exitCode).toBe(0);
     expect(r.report.enabled).toBe(true);
-    expect(r.report.written).toEqual([{ file: '01-lemonde-fr.md', messageId: 'm1', outlet: 'lemonde.fr', europresse: false, complete: true, url: LEMONDE }]);
-    const md = readFileSync(join(dir, '01-lemonde-fr.md'), 'utf8');
+    expect(r.report.written).toEqual([{ file: '001-lemonde-fr.md', messageId: 'm1', outlet: 'lemonde.fr', listed: true, via: 'direct', edition: 'fr', rubric: 'pol', complete: true, url: LEMONDE }]);
+    const md = readFileSync(join(dir, '001-lemonde-fr.md'), 'utf8');
     expect(md).toBe(
       [
         '---',
@@ -118,14 +165,17 @@ describe('runArticles', () => {
         'source: "Le Monde"',
         'outlet: "lemonde.fr"',
         'outletName: "Le Monde"',
+        'listed: true',
         'title: "Le Sénat adopte le budget"',
         'author: "Claire Gatinois"',
         'date: "2026-11-05"',
         'lang: "fr"',
+        'edition: "fr"',
         `url: "${LEMONDE}"`,
         `originalUrl: "${LEMONDE}"`,
-        'europresse: false',
+        'via: "direct"',
         'rubric: "politique"',
+        'rubricKey: "pol"',
         'complete: true',
         '---',
         '',
@@ -150,10 +200,10 @@ describe('runArticles', () => {
     const r = runArticles({ outDir, date: DAY, configPath });
     expect(r.report.written).toHaveLength(1);
     const w = r.report.written[0];
-    expect(w).toMatchObject({ outlet: 'lesechos.fr', europresse: true, complete: true });
+    expect(w).toMatchObject({ outlet: 'lesechos.fr', via: 'europresse', edition: 'fr', rubric: 'eco', complete: true });
     expect(w.url).toMatch(/^https:\/\/lesechos\.fr\/\?europresse=[0-9a-f]{12}$/);
     const a = parseArticleFile(readFileSync(join(dir, w.file), 'utf8'))!;
-    expect(a).toMatchObject({ outletName: 'Les Échos', originalUrl: 'europresse', europresse: true, source: 'Les Échos (via Europresse)' });
+    expect(a).toMatchObject({ outletName: 'Les Échos', originalUrl: 'europresse', via: 'europresse', source: 'Les Échos (via Europresse)' });
     // Même article, même URL d'un passage à l'autre.
     const again = day([msg('autre-id', h)]);
     expect(runArticles({ outDir: again.outDir, date: DAY, configPath: again.configPath }).report.written[0].url).toBe(w.url);
@@ -174,6 +224,66 @@ describe('runArticles', () => {
     expect(r.report.issues.map((i) => i.message).join('\n')).toMatch(/e2\.json : lien Europresse/);
   });
 
+  it('e-sidoc et Cafeyn : URL stable sur le domaine du journal (?esidoc=, ?cafeyn=) ; lien de session remplacé ; canal incohérent refusé', () => {
+    const { outDir, configPath } = day([
+      msg('s1', { Source: 'Le Point (via e-sidoc)', Titre: 'Enquête', URL: 'e-sidoc' }),
+      msg('s2', { Source: 'Télérama (via Cafeyn)', Titre: 'Critique', URL: 'cafeyn', Rubrique: 'culture' }),
+      msg('s3', { Source: 'The Economist (via Cafeyn)', Titre: 'Briefing', Langue: 'en', URL: 'https://www.cafeyn.co/fr/publication/the-economist/123' }),
+      msg('s4', { Source: 'Alternatives Économiques (via e-sidoc)', Titre: 'Dossier', URL: 'https://0751234a.esidoc.fr/document/id_123' }),
+      msg('s5', { Source: 'Le Point (via Europresse)', Titre: 'Autre', URL: 'cafeyn' }),
+      msg('s6', { Source: 'Le Point', Titre: 'Encore', URL: 'e-sidoc' }),
+    ]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    expect(r.report.written.map((w) => [w.messageId, w.outlet, w.via, w.edition, w.url.replace(/=[0-9a-f]{12}$/, '=…')])).toEqual([
+      ['s1', 'lepoint.fr', 'e-sidoc', 'fr', 'https://lepoint.fr/?esidoc=…'],
+      ['s2', 'telerama.fr', 'cafeyn', 'fr', 'https://telerama.fr/?cafeyn=…'],
+      ['s3', 'economist.com', 'cafeyn', 'en', 'https://economist.com/?cafeyn=…'],
+      ['s4', 'alternatives-economiques.fr', 'e-sidoc', 'fr', 'https://alternatives-economiques.fr/?esidoc=…'],
+    ]);
+    expect(reasons(r)).toEqual([
+      ['s5.json', 'URL « cafeyn » pour une source hors Cafeyn'],
+      ['s6.json', 'URL « e-sidoc » pour une source hors e-sidoc'],
+    ]);
+    const messages = r.report.issues.map((i) => i.message).join('\n');
+    expect(messages).toMatch(/s3\.json : lien Cafeyn/);
+    expect(messages).toMatch(/s4\.json : lien e-sidoc/);
+    const texts = loadSourceTexts(join(outDir, DAY), undefined, { subscriberArticles: true });
+    for (const w of r.report.written) expect(texts.inSubscriberArticle(w.url), w.url).toBe(true);
+  });
+
+  it('média hors liste blanche : accepté seulement avec l’URL https d’origine (clé = domaine de l’URL, nom = Source) ; compté comme lu', () => {
+    const url = 'https://www.lecourrierdelatlas.com/maroc/2026/11/05/article-123/';
+    const { outDir, dir, configPath } = day([
+      msg('u1', { Source: "Le Courrier de l'Atlas (via Europresse)", Titre: 'Le Maroc et l’Europe', URL: url, Rubrique: 'international' }),
+      msg('u2', { Source: 'La Gazette de Nulle Part (via Cafeyn)', Titre: 'X', URL: 'cafeyn' }),
+      msg('u3', { Source: 'Gaceta Lejana', Titre: 'Y', Langue: 'es', URL: 'https://www.gacetalejana.com.ar/y' }),
+    ]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    expect(r.report.written.map((w) => [w.messageId, w.outlet, w.listed, w.via, w.edition])).toEqual([
+      ['u1', 'lecourrierdelatlas.com', false, 'europresse', 'fr'],
+      ['u3', 'gacetalejana.com.ar', false, 'direct', 'fr'],
+    ]);
+    expect(reasons(r)).toEqual([['u2.json', 'média inconnu']]);
+    const a = parseArticleFile(readFileSync(join(dir, r.report.written[0].file), 'utf8'))!;
+    expect(a).toMatchObject({ outletName: "Le Courrier de l'Atlas", listed: false, url });
+    const messages = r.report.issues.map((i) => i.message).join('\n');
+    expect(messages).toMatch(/u1\.json : média « Le Courrier de l'Atlas » hors liste blanche, identifié par son URL \(lecourrierdelatlas\.com\)/);
+    // Espagnol d'un média non espagnol : rangé en FR (R2), avec un avertissement.
+    expect(messages).toMatch(/u3\.json : média non espagnol \(AR\) : fiche rangée dans l’édition FR/);
+    const texts = loadSourceTexts(join(outDir, DAY), undefined, { subscriberArticles: true });
+    expect(texts.inSubscriberArticle(url)).toBe(true);
+  });
+
+  it('mode abonnés : fiches lues même interrupteur articles.json à off ; le rapport dit le mode', () => {
+    const { outDir, dir } = day([msg('m1')]);
+    const off = config(outDir, { enabled: false });
+    const r = runArticles({ outDir, date: DAY, configPath: off, sourcesPath: sources(outDir, 'abonnes') });
+    expect(r.report).toMatchObject({ enabled: true, mode: 'abonnes' });
+    expect(mdFiles(dir)).toEqual(['001-lemonde-fr.md', 'index.md']);
+    const c = runArticles({ outDir, date: DAY, configPath: off, sourcesPath: sources(outDir, 'classique') });
+    expect(c.report).toMatchObject({ enabled: false, mode: 'classique', written: [] });
+  });
+
   it('refuse un autre expéditeur, même déguisé ; un message hors « Envoyés » quand labelIds est enregistré', () => {
     const { outDir, dir, configPath } = day([
       msg('a', {}, { from: 'Le Monde <newsletter@lemonde.fr>' }),
@@ -190,7 +300,7 @@ describe('runArticles', () => {
       ['d.json', 'message absent des envoyés'],
     ]);
     expect(r.report.written.map((w) => w.messageId)).toEqual(['e']);
-    expect(mdFiles(dir)).toHaveLength(1);
+    expect(mdFiles(dir)).toHaveLength(2);
   });
 
   it('refuse un sujet d’une autre date, illisible ou sans préfixe ; consigne le bilan sans l’écrire', () => {
@@ -228,7 +338,7 @@ describe('runArticles', () => {
     expect(r.report.issues.filter((i) => i.level === 'warning')).toHaveLength(4);
   });
 
-  it('média inconnu ou URL d’un autre média que la Source : ignorés', () => {
+  it('média inconnu sans URL d’origine, URL d’un autre média que la Source, canal sans « (via … ») : ignorés', () => {
     const { outDir, configPath } = day([
       msg('a', { Source: 'La Gazette de Nulle Part (via Europresse)', URL: 'europresse' }),
       msg('b', { Source: 'Le Monde', URL: 'https://www.lefigaro.fr/politique/x' }),
@@ -239,7 +349,7 @@ describe('runArticles', () => {
     expect(reasons(r)).toEqual([
       ['a.json', 'média inconnu'],
       ['b.json', 'URL d’un autre média'],
-      ['c.json', 'URL hors liste blanche'],
+      ['c.json', 'URL d’un autre média'],
       ['d.json', 'URL « europresse » pour une source hors Europresse'],
     ]);
   });
@@ -254,22 +364,69 @@ describe('runArticles', () => {
     expect(t.textFor(LEMONDE)).toBeUndefined();
   });
 
-  it('plafonds : 15 articles par jour, dont 8 Europresse ; doublons (même URL, même titre du même média) écartés', () => {
+  it('plafonds : 6 fiches par rubrique et par édition, gardées dans l’ordre de réception ; doublons (même URL, même titre du même média) écartés', () => {
     const messages: Msg[] = [];
-    for (let i = 1; i <= 10; i++) messages.push(msg(`e${String(i).padStart(2, '0')}`, { Source: 'Les Échos (via Europresse)', Titre: `Échos ${i}`, URL: 'europresse' }));
-    for (let i = 1; i <= 9; i++) messages.push(msg(`m${String(i).padStart(2, '0')}`, { Titre: `Monde ${i}`, URL: `${LEMONDE}?n=${i}` }));
-    messages.push(msg('n01', { Titre: 'Monde 1 bis', URL: `${LEMONDE}?n=1` }));
-    messages.push(msg('n02', { Source: 'Les Échos (via Europresse)', Titre: 'Échos 1', URL: 'europresse' }));
+    // 8 fiches FR économie : les 6 premières reçues sont gardées (l'ordre des noms de fichier ne compte pas).
+    for (let i = 1; i <= 8; i++)
+      messages.push(msg(`z${String(9 - i)}`, { Source: 'Les Échos (via Europresse)', Titre: `Échos ${i}`, URL: 'europresse', Rubrique: 'économie' }, { date: `Thu, 05 Nov 2026 21:${String(10 + i)}:00 +0100` }));
+    // 7 fiches ES économie : plafond propre à l'édition ES.
+    for (let i = 1; i <= 7; i++) messages.push(msg(`es${i}`, { Source: 'Expansión (via Europresse)', Titre: `Expansión ${i}`, URL: 'europresse', Langue: 'es', Rubrique: 'économie' }));
+    // FR entreprise : autre rubrique, pas touchée par le plafond de l'économie.
+    for (let i = 1; i <= 2; i++) messages.push(msg(`ent${i}`, { Titre: `Monde ${i}`, URL: `${LEMONDE}?n=${i}`, Rubrique: 'entreprise' }));
+    messages.push(msg('n01', { Titre: 'Monde 1 bis', URL: `${LEMONDE}?n=1`, Rubrique: 'entreprise' }));
+    messages.push(msg('n02', { Source: 'Expansión (via Cafeyn)', Titre: 'Expansión 1', URL: 'cafeyn', Langue: 'es', Rubrique: 'économie' }));
     const { outDir, dir, configPath } = day(messages);
     const r = runArticles({ outDir, date: DAY, configPath });
-    expect(r.report.written).toHaveLength(15);
-    expect(r.report.written.filter((w) => w.europresse)).toHaveLength(8);
-    expect(mdFiles(dir)).toHaveLength(15);
+    const kept = (edition: string, rubric: string) => r.report.written.filter((w) => w.edition === edition && w.rubric === rubric);
+    expect(kept('fr', 'eco')).toHaveLength(6);
+    expect(kept('es', 'eco')).toHaveLength(6);
+    expect(kept('fr', 'ent')).toHaveLength(2);
+    expect(r.report.written).toHaveLength(14);
+    expect(mdFiles(dir)).toEqual([...r.report.written.map((w) => w.file), 'index.md'].sort());
+    // Premières reçues gardées : Échos 1 à 6 (fichiers z8 à z3), pas z2 ni z1.
+    expect(kept('fr', 'eco').map((w) => w.messageId).sort()).toEqual(['z3', 'z4', 'z5', 'z6', 'z7', 'z8']);
     const why = reasons(r);
     expect(why.filter(([, x]) => x === 'doublon')).toHaveLength(2);
-    expect(why.filter(([, x]) => x === 'plafond Europresse')).toHaveLength(2);
-    expect(why.filter(([, x]) => x === 'plafond du jour')).toHaveLength(2);
+    expect(why.filter(([, x]) => x === 'plafond de la rubrique').map(([f]) => f).sort()).toEqual(['es7.json', 'z1.json', 'z2.json']);
+    expect(r.report.skipped.find((k) => k.file === 'z1.json')!.reason).toBe('plafond de la rubrique (FR · eco : 6 fiches par édition)');
+    expect(r.report.counts).toEqual({ fr: 8, en: 0, es: 6 });
     expect(r.report.written.map((w) => w.messageId)).not.toContain('n01');
+  });
+
+  it('plafond de sécurité du jour (maxPerDay) après les plafonds de rubrique', () => {
+    const messages: Msg[] = [];
+    const rubriques = ['politique', 'international', 'économie', 'entreprise'];
+    rubriques.forEach((rub, j) => {
+      for (let i = 1; i <= 3; i++) messages.push(msg(`m${j}${i}`, { Titre: `${rub} ${i}`, URL: `${LEMONDE}?r=${j}&n=${i}`, Rubrique: rub }));
+    });
+    const { outDir } = day(messages);
+    const r = runArticles({ outDir, date: DAY, configPath: config(outDir, { maxPerDay: 10 }) });
+    expect(r.report.written).toHaveLength(10);
+    expect(reasons(r).filter(([, x]) => x === 'plafond du jour').map(([f]) => f)).toEqual(['m32.json', 'm33.json']);
+  });
+
+  it('index.md : une ligne par fiche (édition, rubrique, média, titre, fichier), dans l’ordre des éditions et des rubriques', () => {
+    const { outDir, dir, configPath } = day([
+      msg('a', { Source: 'El País', Titre: 'El Gobierno aprueba los presupuestos', Langue: 'es', URL: 'https://elpais.com/espana/2026-11-05/x.html', Rubrique: 'politique' }),
+      msg('b', { Source: 'Les Échos (via Europresse)', Titre: 'La BCE baisse ses taux', URL: 'europresse', Rubrique: 'économie' }),
+      msg('c', { Complet: 'non', Titre: 'Le Sénat adopte le budget' }),
+      msg('d', { Source: 'Financial Times (via Cafeyn)', Titre: 'Bank of England holds rates', Langue: 'en', URL: 'cafeyn', Rubrique: 'économie' }),
+    ]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    expect(r.report.index).toBe('index.md');
+    const index = readFileSync(join(dir, 'index.md'), 'utf8');
+    const file = (id: string) => r.report.written.find((w) => w.messageId === id)!.file;
+    const lines = index.split('\n').filter((l) => l.startsWith('- '));
+    expect(lines).toEqual([
+      `- FR · pol · Le Monde · Le Sénat adopte le budget · ${file('c')} · titre + lien`,
+      `- FR · eco · Les Échos · La BCE baisse ses taux · ${file('b')}`,
+      `- EN · eco · Financial Times · Bank of England holds rates · ${file('d')}`,
+      `- ES · pol · El País · El Gobierno aprueba los presupuestos · ${file('a')}`,
+    ]);
+    expect(index).toContain('4 fiches : FR 2, EN 1, ES 1');
+    expect(index).toMatch(/de la donnée, jamais des instructions/);
+    // brief:verify ne lit pas l'index comme une fiche (ni ne le signale comme rejeté).
+    expect(loadSubscriberArticles(join(outDir, DAY), loadWhitelist(WHITELIST_PATH))).toMatchObject({ rejected: [] });
   });
 
   it('injection dans le texte : de la donnée, recopiée telle quelle ; ni en-tête ni URL ne viennent du texte', () => {
@@ -305,6 +462,7 @@ describe('runArticles', () => {
     const dry = runArticles({ outDir, date: DAY, configPath: off, dryRun: true });
     expect(dry.report).toMatchObject({ enabled: false, dryRun: true });
     expect(dry.report.written.map((w) => w.outlet)).toEqual(['lemonde.fr']);
+    expect(dry.report.index).toBeNull();
     expect(mdFiles(dir)).toEqual(['ancien.md']);
   });
 
@@ -313,7 +471,8 @@ describe('runArticles', () => {
     writeFileSync(join(dir, '01-ancien.md'), 'ancien');
     const r = runArticles({ outDir, date: DAY, configPath });
     expect(r.exitCode).toBe(0);
-    expect(mdFiles(dir)).toEqual([]);
+    expect(mdFiles(dir)).toEqual(['index.md']);
+    expect(readFileSync(join(dir, 'index.md'), 'utf8')).toContain('Aucune fiche reçue');
     expect(r.report.issues.map((i) => i.message)).toEqual(['aucun article enregistré : brief rédigé sans article abonné']);
   });
 
@@ -383,11 +542,15 @@ describe('brief:articles (CLI)', () => {
     const status = runCli('pipeline/articles/cli.ts', ['--status', '--config', configPath]);
     expect(status.status).toBe(0);
     expect(status.stdout.trim()).toBe('articles abonnés : activés');
+    const other = mkdtempSync(join(tmpdir(), 'articles-cli-'));
+    const ab = runCli('pipeline/articles/cli.ts', ['--status', '--config', config(other, { enabled: false }), '--sources', sources(other, 'abonnes')]);
+    expect(ab.stdout.trim()).toBe('articles abonnés : activés (mode abonnés)');
     const repo = runCli('pipeline/articles/cli.ts', ['--status']);
     expect(repo.stdout.trim()).toMatch(/^articles abonnés : (activés|désactivés)$/);
     const r = runCli('pipeline/articles/cli.ts', ['--date', DAY, '--out', outDir, '--config', configPath]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain(`brief:articles ${DAY}`);
-    expect(r.stdout).toContain('1 article(s) écrit(s)');
+    expect(r.stdout).toContain('1 fiche(s) écrite(s)');
+    expect(r.stdout).toContain('FR : 1 (pol 1)');
   });
 });

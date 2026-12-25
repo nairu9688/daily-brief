@@ -12,13 +12,13 @@ Valeurs permises :
 
 | Clé | Valeur |
 |---|---|
-| `Source` | Nom du média tel que dans la liste du prompt (« Le Monde », « The New York Times »…) ; lu sur Europresse : « <Média> (via Europresse) » ; lu sur Eureka (portail de l'école) : le nom du média seul, avec l'URL d'origine du journal (sinon, ne pas envoyer) |
+| `Source` | Nom du média tel que dans la liste du prompt (« Le Monde », « The New York Times »…) ; lu sur Europresse : « <Média> (via Europresse) » ; sur e-sidoc (portail documentaire de l'école) : « <Média> (via e-sidoc) » ; sur Cafeyn (kiosque) : « <Média> (via Cafeyn) ». Un média absent de la liste : seulement avec l'URL `https://` d'origine sur son site |
 | `Titre` | Titre exact de l'article |
 | `Auteur` | Auteur(s), ou `non indiqué` |
 | `Date` | Date de parution, `AAAA-MM-JJ`, jamais après la date de l'objet |
 | `Langue` | `fr`, `en` ou `es` (langue de l'article) |
-| `URL` | URL `https://` de l'article sur le site du journal, ou le mot `europresse` |
-| `Rubrique` | `politique`, `international`, `économie`, `droit`, `tech`, `environnement`, `culture` ou `sport` (entreprises et management : `économie`) |
+| `URL` | URL `https://` de l'article sur le site du journal ; sinon le nom de l'accès : `europresse`, `e-sidoc` ou `cafeyn` (le même que dans la Source). Jamais un lien `europresse.com`, `esidoc.fr` ou `cafeyn.co` |
+| `Rubrique` | `politique`, `international`, `économie`, `entreprise`, `droit`, `tech`, `environnement`, `culture` ou `sport` (`entreprise` : une entreprise ou un secteur, management ; `économie` : la conjoncture) |
 | `Complet` | `oui` si la fiche est faite d'après l'article entier ; `non` si seuls le titre et le chapô étaient accessibles |
 
 ```text
@@ -29,15 +29,15 @@ Titre: <Titre exact>
 Auteur: <Auteur(s) ou non indiqué>
 Date: <AAAA-MM-JJ de parution>
 Langue: <fr | en | es>
-URL: <https://… ou europresse>
-Rubrique: <politique | international | économie | droit | tech | environnement | culture | sport>
+URL: <https://… ou europresse, e-sidoc, cafeyn>
+Rubrique: <politique | international | économie | entreprise | droit | tech | environnement | culture | sport>
 Complet: <oui | non>
 ---
 ## Lecture
 
 Type de papier : <analyse | enquête | décryptage | entretien | reportage | tribune | éditorial | portrait>.
 
-Lu : <article entier | titre et chapô seulement>, sur <lemonde.fr | Europresse | Eureka>.
+Lu : <article entier | titre et chapô seulement>, sur <lemonde.fr | Europresse | e-sidoc | Cafeyn>.
 
 Longueur : environ <N> mots.
 
@@ -93,7 +93,9 @@ Le dernier e-mail du matin, le bilan :
 Objet: [DB-article] <AAAA-MM-JJ du brief> · bilan
 
 Bilan du <AAAA-MM-JJ>
-Fiches envoyées : <N> (Le Monde : <n> ; Europresse : <n> ; Eureka : <n>)
+Fiches envoyées : <N> (FR : <n> ; EN : <n> ; ES : <n>) (Le Monde : <n> ; Europresse : <n> ; e-sidoc : <n> ; Cafeyn : <n>)
+Rubriques couvertes : <FR pol n, int n, eco n, ent n, dro n, tec n, env n, cul n, spo n ; EN … ; ES …>
+Médias hors liste (envoyés avec leur URL d'origine) : <aucun | noms>
 Articles ouverts mais non retenus : <n> (<raison courte>)
 Incidents : <aucun | site ou article indisponible, et pourquoi>
 Fin du travail : <HH:MM> (heure de Paris)

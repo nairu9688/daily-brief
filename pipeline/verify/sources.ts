@@ -109,21 +109,25 @@ export function buildSourceTexts(
 
 const WHITELIST_PATH = fileURLToPath(new URL('../config/whitelist.json', import.meta.url));
 
+/** Index écrit par brief:articles à côté des fiches : jamais lu comme une fiche. */
+export const ARTICLES_INDEX = 'index.md';
+
 /**
- * Articles abonnés d'un dossier du jour (`articles/*.md`, écrits par brief:articles). Un fichier dont
- * l'en-tête est illisible, dont l'URL n'est pas https, hors liste blanche ou d'un autre média que sa clé
- * `outlet` est ignoré et signalé dans `rejected`.
+ * Articles abonnés d'un dossier du jour (`articles/*.md`, écrits par brief:articles ; `index.md` exclu). Un fichier
+ * dont l'en-tête est illisible, dont l'URL n'est pas https, ou dont l'URL est d'un autre média que sa clé `outlet`
+ * (ou dont la présence dans la liste blanche ne correspond pas à `listed`) est ignoré et signalé dans `rejected`.
+ * Un média hors liste blanche est accepté : brief:articles ne l'écrit qu'avec l'URL d'origine de l'article, sur son domaine.
  */
 export function loadSubscriberArticles(dayDir: string, whitelist: Whitelist): { articles: SubscriberArticle[]; rejected: string[] } {
   const dir = join(dayDir, 'articles');
   const articles: SubscriberArticle[] = [];
   const rejected: string[] = [];
   if (!existsSync(dir)) return { articles, rejected };
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.md')).sort()) {
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.md') && x !== ARTICLES_INDEX).sort()) {
     const a = parseArticleFile(readFileSync(join(dir, f), 'utf8'));
     const url = a && /^https:\/\//.test(a.url) ? tryNormalizeUrl(a.url) : null;
-    const entry = url ? lookupDomain(whitelist, url) : undefined;
-    if (!a || !url || !entry || outletOf(whitelist, url).key !== a.outlet) {
+    const id = url ? outletOf(whitelist, url) : null;
+    if (!a || !url || !id || id.key !== a.outlet || id.known !== a.listed) {
       rejected.push(f);
       continue;
     }

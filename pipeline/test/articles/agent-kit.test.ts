@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -167,10 +167,24 @@ describe.skipIf(!python)('valider-fiche.py', () => {
       ['majuscules', subject(), text({ Rubrique: 'Économie', Langue: 'FR', Complet: 'OUI' })],
       ['CRLF et lignes vides', subject(), `\r\n\r\n${text().replace(/\n/g, '\r\n')}\r\n\r\n`],
       ['BOM', subject(), `\uFEFF${text()}`],
+      ['e-sidoc', subject({ Source: 'Le Point (via e-sidoc)' }), text({ Source: 'Le Point (via e-sidoc)', URL: 'e-sidoc' })],
+      ['esidoc', subject({ Source: 'Le Point (via esidoc)' }), text({ Source: 'Le Point (via esidoc)', URL: 'esidoc' })],
+      ['Cafeyn', subject({ Source: 'Télérama (via Cafeyn)' }), text({ Source: 'Télérama (via Cafeyn)', URL: 'cafeyn', Rubrique: 'culture' })],
+      ['lien Cafeyn', subject({ Source: 'Télérama (via Cafeyn)' }), text({ Source: 'Télérama (via Cafeyn)', URL: 'https://www.cafeyn.co/fr/publication/telerama/1' })],
+      ['lien e-sidoc', subject({ Source: 'Le Point (via e-sidoc)' }), text({ Source: 'Le Point (via e-sidoc)', URL: 'https://0751234a.esidoc.fr/document/id_1' })],
+      ['canal incohérent', subject({ Source: 'Le Point (via Europresse)' }), text({ Source: 'Le Point (via Europresse)', URL: 'cafeyn' })],
+      ['cafeyn sans canal', subject(), text({ URL: 'cafeyn' })],
+      ['lien Cafeyn sans canal', subject(), text({ URL: 'https://www.cafeyn.co/fr/x' })],
+      ['Eureka', subject({ Source: 'Le Point (via Eureka)' }), text({ Source: 'Le Point (via Eureka)', URL: 'eureka' })],
+      ['entreprise', subject(), text({ Rubrique: 'entreprise' })],
+      ['hors liste avec URL', subject({ Source: "Le Courrier de l'Atlas (via Europresse)" }), text({ Source: "Le Courrier de l'Atlas (via Europresse)", URL: 'https://www.lecourrierdelatlas.com/x' })],
+      ['hors liste espagnol', subject({ Source: 'Gaceta Lejana' }), text({ Source: 'Gaceta Lejana', Langue: 'es', URL: 'https://www.gacetalejana.com.ar/y' })],
+      ['hors liste sans URL', subject({ Source: 'Gazette X (via Cafeyn)' }), text({ Source: 'Gazette X (via Cafeyn)', URL: 'cafeyn' })],
+      ['nouveau média de la liste', subject({ Source: 'Mediapart' }), text({ Source: 'Mediapart', URL: 'https://www.mediapart.fr/journal/x' })],
       ['bilan', `[DB-article] ${D} · bilan`, '3 fiches envoyées.'],
       ['média inconnu', subject({ Source: 'La Gazette de Nulle Part (via Europresse)' }), text({ Source: 'La Gazette de Nulle Part (via Europresse)', URL: 'europresse' })],
       ['URL d’un autre média', subject(), text({ URL: 'https://www.lefigaro.fr/politique/x' })],
-      ['URL hors liste', subject(), text({ URL: 'https://evil.example/x' })],
+      ['URL d’un autre média hors liste', subject(), text({ URL: 'https://evil.example/x' })],
       ['europresse hors Europresse', subject(), text({ URL: 'europresse' })],
       ['http', subject(), text({ URL: 'http://www.lemonde.fr/x' })],
       ['clé inconnue', subject(), `Commentaire: x\n${text()}`],
@@ -205,6 +219,11 @@ describe.skipIf(!python)('valider-fiche.py', () => {
 describe('PROMPT-agent-abonnes.md', () => {
   const prompt = readFileSync(join(KIT, 'PROMPT-agent-abonnes.md'), 'utf8');
 
+  it('le portail de l’école s’appelle e-sidoc (jamais « Eureka ») dans tout le kit et les guides', () => {
+    for (const f of readdirSync(KIT)) expect(readFileSync(join(KIT, f), 'utf8'), f).not.toMatch(/Eureka/i);
+    for (const f of ['docs/setup-articles.md', 'pipeline/editorial/PROMPT.md', 'ROUTINE.md', 'pipeline/config/articles.json']) expect(readFileSync(repoPath(f), 'utf8'), f).not.toMatch(/Eureka/i);
+  });
+
   it('chaque nom de média du §9 est reconnu par brief:articles', async () => {
     const { resolveOutlet } = await import('../../articles/parse');
     const { loadWhitelist } = await import('../../lib/whitelist');
@@ -215,14 +234,18 @@ describe('PROMPT-agent-abonnes.md', () => {
     expect(names.length).toBeGreaterThan(40);
     for (const n of names) {
       expect(resolveOutlet(n, wl, aliases), n).not.toBeNull();
-      expect(resolveOutlet(`${n} (via Europresse)`, wl, aliases), n).not.toBeNull();
+      for (const via of ['Europresse', 'e-sidoc', 'Cafeyn']) expect(resolveOutlet(`${n} (via ${via})`, wl, aliases), `${n} (via ${via})`).not.toBeNull();
     }
+    expect(names.length).toBeGreaterThan(150);
   });
 
-  it('reprend les plafonds de articles.json, l’horaire et les onze sections du script', () => {
+  it('reprend les plafonds de articles.json (par rubrique et par édition, garde du jour), l’horaire et les onze sections du script', () => {
     const c = JSON.parse(readFileSync(ARTICLES_PATH, 'utf8'));
-    expect(prompt).toContain(`**au plus ${c.maxPerDay} fiches par jour**`);
-    expect(prompt).toContain(`**au plus ${c.maxEuropresse} venant d'Europresse ou d'Eureka**`);
+    expect(prompt).toContain(`**au plus ${c.maxPerRubric} fiches par rubrique et par édition**`);
+    expect(prompt).toContain(`**${c.maxPerDay} fiches par jour**`);
+    expect(prompt).not.toMatch(/au plus 15 fiches par jour|au plus 8 venant/);
+    for (const k of ['Europresse', 'e-sidoc', 'Cafeyn']) expect(prompt, k).toContain(k);
+    for (const r of ['politique', 'international', 'économie', 'entreprise', 'droit', 'tech', 'environnement', 'culture', 'sport']) expect(prompt, r).toContain(`\`${r}\``);
     expect(prompt).toContain(c.sender);
     expect(prompt).toContain('05:13');
     const script = readFileSync(SCRIPT, 'utf8');

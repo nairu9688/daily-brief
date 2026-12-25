@@ -16,6 +16,8 @@ export type RunVerifyOptions = {
   programmePath: string;
   /** Configuration des articles abonnés (interrupteur) ; par défaut, pipeline/config/articles.json. */
   articlesConfigPath?: string;
+  /** Mode des sources (en mode abonnés, les fiches sont toujours lues) ; par défaut, pipeline/config/sources.json. */
+  sourcesPath?: string;
 };
 
 export type RunVerifyResult = {
@@ -73,11 +75,11 @@ export function runVerify(opts: RunVerifyOptions): RunVerifyResult {
   }
   const whitelist = loadWhitelist(opts.whitelistPath);
   // Articles abonnés : lus seulement quand l'interrupteur est à on ; à off, `articles/` est ignoré.
-  const articles = articlesSwitch(opts.articlesConfigPath);
+  const articles = articlesSwitch(opts.articlesConfigPath, opts.sourcesPath);
   if (articles.error) issues.push({ rule: 'R1', level: 'warning', message: `articles.json illisible, articles abonnés ignorés : ${articles.error}` });
   if (articles.enabled) {
     try {
-      for (const f of loadSubscriberArticles(dayDir, whitelist).rejected) issues.push({ rule: 'R1', level: 'warning', message: `articles/${f} ignoré : en-tête illisible, URL hors liste blanche ou d’un autre média` });
+      for (const f of loadSubscriberArticles(dayDir, whitelist).rejected) issues.push({ rule: 'R1', level: 'warning', message: `articles/${f} ignoré : en-tête illisible, URL non https ou d’un autre média que sa clé` });
     } catch (e) {
       inputError('articles/', e);
     }

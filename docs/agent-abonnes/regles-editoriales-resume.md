@@ -15,7 +15,7 @@ La routine enregistre chaque fiche comme un **texte lu** de l'article (`Complet:
 | Règle | Ce qu'elle dit pour le brief | Ce qu'elle veut dire pour toi |
 |---|---|---|
 | **R1** Accès au texte | Résumé, citations et chiffres ne viennent que des textes lus, jamais de la mémoire. | Ta fiche est le seul texte lu de l'article : tout ce qui n'y est pas n'existe pas pour le brief. `Complet: oui` seulement après lecture de l'article entier. |
-| **R2** Périmètre | FR : France et monde, toute source. EN : États-Unis et Royaume-Uni, sources en anglais. ES : Espagne, médias espagnols en espagnol. | Choisis les articles par édition (§5.2 du prompt). Un média hors de ces pays ne sert pas (sauf FR). |
+| **R2** Périmètre | FR : France et monde, toute source. EN : États-Unis et Royaume-Uni, sources en anglais. ES : Espagne, médias espagnols en espagnol. | Choisis les articles par édition (§5.2 du prompt). La routine range ta fiche d'après sa `Langue` (et, en espagnol, le pays du média : un média non espagnol va en FR). |
 | **R3** Diversité | Sujets couverts par au moins deux médias de préférence ; aucun média au-delà de 30 % des sources d'une édition ; lignes éditoriales mêlées. | Varie les médias ; pour le grand sujet du jour, deux médias différents ; mêle les sensibilités. |
 | **R4** Résumé | Trois à cinq phrases neutres, d'après les sources citées. | Ton résumé doit être neutre, factuel, attribué : il sert de base au résumé du brief. |
 | **R5** Citation | Copiée mot pour mot d'un texte lu, orateur nommé dans ce texte. Une paraphrase de journaliste n'est pas une citation. Langue originale gardée, traduction à part. | Une à trois citations exactes, copiées-collées, 30 mots au plus, orateur nommé sur la même ligne, en langue originale. |
@@ -25,7 +25,7 @@ La routine enregistre chaque fiche comme un **texte lu** de l'article (`Complet:
 | **R9** Lien prépa | Seulement s'il existe un vrai rapport avec le programme ECT (Éco-droit, Management, Culture générale, Anglais LV1, Espagnol LV2). | Section « Angle prépa ECT » : la matière et la notion, ou « Aucun. ». |
 | **R10** Vocabulaire | En EN et ES, six mots tirés des textes du jour, avec une phrase exemple issue du texte quand c'est possible. | Rédige la fiche d'un article anglais ou espagnol dans sa langue : elle fournit le vocabulaire. |
 | **R12** Threads | Un sujet qui prolonge une histoire suivie la reprend ; le sous-titre dit l'épisode du jour. | Section « Nouveau par rapport à la veille » : l'épisode du jour, en une ou deux phrases. |
-| **R13** Volume | Environ 10 sujets par édition, 15 au plus, un à trois par rubrique. | 15 fiches par jour au plus : choisis les plus utiles, pas les plus nombreuses. |
+| **R13** Volume | Environ 10 sujets par édition, 15 au plus, un à trois par rubrique. | Tes fiches sont la source principale : couvre large (toutes les rubriques, les trois éditions, beaucoup de médias), au plus 6 fiches par rubrique et par édition, les plus importantes envoyées d'abord. La routine choisit ensuite ses sujets dans un index de tes fiches. |
 
 R11 (cartes et photos) ne te concerne pas : le brief choisit ses visuels seul. Note simplement les lieux (pays, villes) dans les faits clés.
 
@@ -36,7 +36,7 @@ R11 (cartes et photos) ne te concerne pas : le brief choisit ses visuels seul. N
 | `pol` | Politique & société | Gouvernement, Parlement, partis, élections, réformes, société, éducation, santé publique | `politique` |
 | `int` | International & géopolitique | Diplomatie, conflits, élections étrangères, Union européenne, organisations internationales | `international` |
 | `eco` | Économie | Croissance, inflation, emploi, budget et dette, banques centrales, commerce, marchés | `économie` |
-| `ent` | Entreprises & management | Stratégie et résultats d'entreprises, fusions, dirigeants, travail et management, start-up | `économie` |
+| `ent` | Entreprises & management | Stratégie et résultats d'entreprises, fusions, dirigeants, travail et management, start-up | `entreprise` |
 | `dro` | Droit & justice | Procès, décisions de justice, Conseil constitutionnel, lois et leur application, droit européen | `droit` |
 | `tec` | Tech & IA | Intelligence artificielle, numérique, plateformes, cybersécurité, régulation de la tech | `tech` |
 | `env` | Environnement & énergie | Climat, énergie, biodiversité, catastrophes naturelles, agriculture et environnement | `environnement` |

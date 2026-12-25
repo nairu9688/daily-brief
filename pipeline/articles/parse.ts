@@ -5,11 +5,12 @@ import { outletOf, type OutletIdentity, type Whitelist } from '../lib/whitelist'
 /** Préfixe des sujets fixé avec Naïm : `[DB-article] AAAA-MM-JJ · <Source> · <Titre>`. */
 export const SUBJECT_PREFIX = '[DB-article]';
 
-/** Rubriques du format de l'agent → clés du schéma. */
+/** Rubriques du format de l'agent → clés du schéma (les neuf rubriques du brief). */
 export const RUBRICS = {
   politique: 'pol',
   international: 'int',
   économie: 'eco',
+  entreprise: 'ent',
   droit: 'dro',
   tech: 'tec',
   environnement: 'env',
@@ -17,6 +18,56 @@ export const RUBRICS = {
   sport: 'spo',
 } as const;
 export type RubricLabel = keyof typeof RUBRICS;
+
+/**
+ * Canaux d'accès de l'école sans URL d'origine stable : la Source se termine par « (via <canal>) » et
+ * `URL:` peut être le nom du canal. `param` : clé de l'URL stable `https://<domaine du journal>/?<param>=<id>`.
+ */
+export const CHANNELS = {
+  europresse: { name: 'Europresse', param: 'europresse', hosts: ['europresse.com'] },
+  'e-sidoc': { name: 'e-sidoc', param: 'esidoc', hosts: ['esidoc.fr'] },
+  cafeyn: { name: 'Cafeyn', param: 'cafeyn', hosts: ['cafeyn.co', 'cafeyn.com'] },
+} as const;
+export type Channel = keyof typeof CHANNELS;
+
+/** Nom de canal écrit par l'agent (`europresse`, `e-sidoc` ou `esidoc`, `cafeyn`, casse libre) ; null sinon. */
+export function channelWord(s: string): Channel | null {
+  const w = s.trim().toLowerCase();
+  if (w === 'europresse') return 'europresse';
+  if (w === 'e-sidoc' || w === 'esidoc') return 'e-sidoc';
+  if (w === 'cafeyn') return 'cafeyn';
+  return null;
+}
+
+const VIA = /\s*\(\s*via\s+([^()]+?)\s*\)\s*$/i;
+
+/** Canal d'une Source (« Les Échos (via Europresse) », « Le Point (via e-sidoc) », « Télérama (via Cafeyn) ») ; null : lu en direct. */
+export function channelOf(source: string): Channel | null {
+  const m = VIA.exec(source);
+  return m ? channelWord(m[1]) : null;
+}
+
+/** Nom du média d'une Source, sans « (via <canal>) » d'un canal connu. */
+export function outletNameOf(source: string): string {
+  return (channelOf(source) ? source.replace(VIA, '') : source).replace(/\s+/g, ' ').trim();
+}
+
+/** Canal d'un lien de session (nouveau.europresse.com, *.esidoc.fr, cafeyn.co) ; null sinon. */
+export function channelOfHost(host: string): Channel | null {
+  for (const [c, def] of Object.entries(CHANNELS) as [Channel, (typeof CHANNELS)[Channel]][]) {
+    if (def.hosts.some((h) => host === h || host.endsWith(`.${h}`))) return c;
+  }
+  return null;
+}
+
+/**
+ * Édition d'une fiche (R2) : FR pour une fiche en français, EN pour une fiche en anglais, ES pour une fiche
+ * en espagnol d'un média espagnol. Une fiche en espagnol d'un média non espagnol ne sert qu'à l'édition FR (toute source).
+ */
+export function editionOf(lang: 'fr' | 'en' | 'es', country: string | undefined): 'fr' | 'en' | 'es' {
+  if (lang === 'es') return country === 'ES' ? 'es' : 'fr';
+  return lang;
+}
 
 /** Clés de l'en-tête, dans l'ordre du format ; chacune une fois, aucune autre. */
 const HEADER_KEYS = ['Source', 'Titre', 'Auteur', 'Date', 'Langue', 'URL', 'Rubrique', 'Complet'] as const;
@@ -28,7 +79,7 @@ export type ArticleHeader = {
   author: string;
   date: string;
   lang: 'fr' | 'en' | 'es';
-  /** URL d'origine (https) ou `europresse`. */
+  /** URL d'origine (https), ou le canal sans URL : `europresse`, `e-sidoc`, `cafeyn`. */
   url: string;
   rubric: RubricLabel;
   complete: boolean;
@@ -80,8 +131,9 @@ export function parseArticleText(raw: string): ParsedText {
   const complete = v('Complet').toLowerCase();
   if (complete !== 'oui' && complete !== 'non') return fail(`Complet « ${v('Complet')} » (oui ou non)`);
   const url = v('URL');
-  if (url.toLowerCase() !== 'europresse') {
-    if (!/^https:\/\//i.test(url) || tryNormalizeUrl(url) === null) return fail(`URL « ${url.slice(0, 80)} » (https://… ou europresse)`);
+  const urlChannel = channelWord(url);
+  if (!urlChannel) {
+    if (!/^https:\/\//i.test(url) || tryNormalizeUrl(url) === null) return fail(`URL « ${url.slice(0, 80)} » (https://…, europresse, e-sidoc ou cafeyn)`);
   }
 
   const bodyLines = lines.slice(i + 1);
@@ -96,7 +148,7 @@ export function parseArticleText(raw: string): ParsedText {
       author: v('Auteur'),
       date: v('Date'),
       lang,
-      url: url.toLowerCase() === 'europresse' ? 'europresse' : url,
+      url: urlChannel ?? url,
       rubric: rubric as RubricLabel,
       complete: complete === 'oui',
     },
@@ -148,15 +200,12 @@ const fold = (s: string) =>
     .trim()
     .toLowerCase();
 
-/** Vrai si la Source passe par Europresse (« Les Échos (via Europresse) »). */
-export const isEuropresse = (source: string) => /europresse/i.test(source);
-
 /**
- * Média d'une Source : nom sans « (via Europresse) », cherché parmi les noms de la liste blanche,
+ * Média d'une Source : nom sans « (via <canal>) », cherché parmi les noms de la liste blanche,
  * leurs domaines, puis les alias de articles.json ; identité normalisée (domaine canonique, nom affiché).
  */
 export function resolveOutlet(source: string, wl: Whitelist, aliases: Record<string, string>): OutletIdentity | null {
-  const name = fold(source.replace(/\s*\(\s*via\s+europresse\s*\)\s*$/i, ''));
+  const name = fold(outletNameOf(source));
   if (!name) return null;
   const entry = wl.domains.find((e) => (e.outlet !== undefined && fold(e.outlet) === name) || e.domain === name);
   const alias = Object.entries(aliases).find(([k]) => fold(k) === name)?.[1];

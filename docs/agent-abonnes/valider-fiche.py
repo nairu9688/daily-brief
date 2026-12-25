@@ -33,7 +33,13 @@ from urllib.parse import urlsplit
 # --- Constantes du dépôt (pipeline/articles/parse.ts, config.ts, pipeline/config/articles.json) ---------------
 
 HEADER_KEYS = ["Source", "Titre", "Auteur", "Date", "Langue", "URL", "Rubrique", "Complet"]
-RUBRIQUES = ["politique", "international", "économie", "droit", "tech", "environnement", "culture", "sport"]
+RUBRIQUES = ["politique", "international", "économie", "entreprise", "droit", "tech", "environnement", "culture", "sport"]
+# Canaux sans URL d'origine (CHANNELS de parse.ts) : nom affiché et hôtes des liens de session.
+CHANNELS = {
+    "europresse": ("Europresse", ["europresse.com"]),
+    "e-sidoc": ("e-sidoc", ["esidoc.fr"]),
+    "cafeyn": ("Cafeyn", ["cafeyn.co", "cafeyn.com"]),
+}
 MAX_TEXT_CHARS = 60000  # maxTextChars de articles.json : au-delà, la fiche est ignorée (jamais tronquée)
 MAX_MESSAGE_BYTES = 1024 * 1024
 WRAP_MIN, WRAP_MAX = 50, 80  # unwrapMailLines (parse.ts)
@@ -435,8 +441,9 @@ def parse_article_text(raw):
     if complete not in ("oui", "non"):
         raise ValueError("Complet « %s » (oui ou non)" % v["Complet"])
     url = v["URL"]
-    if url.lower() != "europresse" and not url_ok(url):
-        raise ValueError("URL « %s » (https://… ou europresse)" % url[:80])
+    url_channel = channel_word(url)
+    if not url_channel and not url_ok(url):
+        raise ValueError("URL « %s » (https://…, europresse, e-sidoc ou cafeyn)" % url[:80])
     body_lines = lines[i + 1:]
     while body_lines and js_trim(body_lines[0]) == "":
         body_lines.pop(0)
@@ -450,7 +457,7 @@ def parse_article_text(raw):
         "author": v["Auteur"],
         "date": v["Date"],
         "lang": lang,
-        "url": "europresse" if url.lower() == "europresse" else url,
+        "url": url_channel or url,
         "rubric": rubric,
         "complete": complete == "oui",
     }
@@ -486,6 +493,16 @@ def lookup_domain(host):
     return found[0] if found else None
 
 
+def registrable(host):
+    """Domaine enregistrable (outletKey de pipeline/lib/url.ts) : utilisé seulement pour les messages."""
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in ("co", "com", "gob", "gouv", "gov", "org", "ac", "net"):
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
 def outlet_key(entry):
     domain, _outlet, same_as = entry
     if same_as:
@@ -495,8 +512,39 @@ def outlet_key(entry):
     return domain
 
 
+def channel_word(s):
+    w = js_trim(s).lower()
+    if w == "europresse":
+        return "europresse"
+    if w in ("e-sidoc", "esidoc"):
+        return "e-sidoc"
+    if w == "cafeyn":
+        return "cafeyn"
+    return None
+
+
+_VIA = re.compile(r"\s*\(\s*via\s+([^()]+?)\s*\)\s*$", re.I)
+
+
+def channel_of(source):
+    m = _VIA.search(source)
+    return channel_word(m.group(1)) if m else None
+
+
+def outlet_name_of(source):
+    s = _VIA.sub("", source) if channel_of(source) else source
+    return js_trim(re.sub(r"\s+", " ", s))
+
+
+def channel_of_host(host):
+    for c, (_name, hosts) in CHANNELS.items():
+        if any(host == h or host.endswith("." + h) for h in hosts):
+            return c
+    return None
+
+
 def resolve_outlet(source):
-    name = fold(re.sub(r"\s*\(\s*via\s+europresse\s*\)\s*$", "", source, flags=re.I))
+    name = fold(outlet_name_of(source))
     if not name:
         return None
     entry = next((d for d in DOMAINS if (d[1] is not None and fold(d[1]) == name) or d[0] == name), None)
@@ -506,10 +554,6 @@ def resolve_outlet(source):
         return None
     e = lookup_domain(domain)
     return outlet_key(e) if e else None
-
-
-def is_europresse(source):
-    return re.search(r"europresse", source, re.I) is not None
 
 
 # --- Lecture de l'entrée ----------------------------------------------------------------------------------------
@@ -769,28 +813,33 @@ def validate(subject, body_raw, size, date=None, header_only=False):
     if js_len(body) > MAX_TEXT_CHARS:
         errors.append("texte trop long (%d caractères, %d au plus ; jamais tronqué)" % (js_len(body), MAX_TEXT_CHARS))
     source = header["source"]
-    europresse = is_europresse(source)
+    channel = channel_of(source)
     named = resolve_outlet(source)
     url = header["url"]
-    host = "" if url == "europresse" else (urlsplit(url).hostname or "").lower()
-    europresse_link = url != "europresse" and re.search(r"(^|\.)europresse\.com$", host) is not None
-    if url == "europresse" or europresse_link:
-        if not europresse:
-            errors.append("URL « europresse » pour une source hors Europresse (écrire « <Média> (via Europresse) »)")
+    https = url.startswith("https://")
+    host = (urlsplit(url).hostname or "").lower() if https else ""
+    session_link = channel_of_host(host) if https else None
+    url_channel = session_link if https else url
+    if url_channel:
+        cname = CHANNELS[url_channel][0]
+        if channel != url_channel:
+            errors.append("URL « %s » pour une source hors %s (écrire « <Média> (via %s) »)" % (url_channel, cname, cname))
         elif not named:
-            errors.append("média inconnu : « %s » (nom de la liste des médias, sans « (via Europresse) »)" % source[:60])
-        elif europresse_link:
-            warnings.append("lien Europresse (lié à la session) : écrire plutôt « URL: europresse »")
+            errors.append("média inconnu : « %s » (sans URL d'origine, le nom doit être dans la liste des médias ; sinon donner l'URL https de l'article)" % source[:60])
+        elif session_link:
+            warnings.append("lien %s (lié à la session) : écrire plutôt « URL: %s »" % (cname, url_channel))
     else:
         entry = lookup_domain(host)
-        if not entry:
-            errors.append("URL hors liste blanche : %s" % host)
-        else:
-            by_url = outlet_key(entry)
-            if named and named != by_url:
-                errors.append("URL d’un autre média (%s pour %s)" % (by_url, named))
-            if not named:
-                warnings.append("média « %s » inconnu, identifié par son URL (%s)" % (source[:60], by_url))
+        by_url = outlet_key(entry) if entry else registrable(host)
+        if named and named != by_url:
+            errors.append("URL d’un autre média (%s pour %s)" % (by_url, named))
+        elif not named and entry:
+            warnings.append("média « %s » inconnu, identifié par son URL (%s)" % (source[:60], by_url))
+        elif not named:
+            if not outlet_name_of(source):
+                errors.append("Source vide")
+            else:
+                warnings.append("média « %s » hors liste blanche, identifié par son URL (%s) : accepté, mais vérifier le nom et l'URL" % (outlet_name_of(source)[:60], by_url))
     if not header_only:
         check_fiche(header, body, errors, warnings)
     return errors, warnings, "%s · %s" % (source, header["title"])
