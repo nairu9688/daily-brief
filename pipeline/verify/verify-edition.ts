@@ -9,7 +9,7 @@ import {
   type Story,
 } from '@daily-brief/schema';
 import { tryNormalizeUrl } from '../lib/url';
-import { canReadFull, type Whitelist } from '../lib/whitelist';
+import { canReadFull, lookupDomain, outletOf, type Whitelist } from '../lib/whitelist';
 import { checkDivergence } from './divergences';
 import { diversitySummary, displayOutlet, MAX_OUTLET_SHARE, outletShares, storyOutletCount, type DiversitySummary } from './diversity';
 import type { Issue, Rule } from './issues';
@@ -93,6 +93,41 @@ export function verifyEdition(input: unknown, ctx: VerifyContext): VerifyResult 
     return true;
   };
 
+  /**
+   * R1, provenance : une source n'est crédible que si son URL vient de `raw.json` (même normalisation que la
+   * collecte), d'une fiche abonnée du jour ou d'un lien de newsletter compté par inNewsletter. Le statut du
+   * domaine seul ne suffit pas : une URL inventée sur un domaine `full` garderait sinon `readFull: true`.
+   * Sinon, sur un domaine de la liste blanche, un article collecté du même média et de même titre remplace
+   * le lien, en « titre + lien » (corrigé) ; à défaut, la source est retirée et c'est une erreur (code 2).
+   */
+  const provenance = (src: SourceRef, storyId?: string): SourceRef | null => {
+    const t = ctx.texts;
+    if (t.inCollect(src.url) || t.isSubscriberUrl(src.url) || t.inNewsletter(src.url)) return src;
+    if (lookupDomain(ctx.whitelist, src.url)) {
+      const key = outletOf(ctx.whitelist, src.url).key;
+      const match = t.collectedWithTitle(src.title).find((u) => outletOf(ctx.whitelist, u).key === key);
+      if (match) {
+        fix('R1', `${src.outlet} : URL absente de la collecte (${src.url}), remplacée par celle de l’article collecté de même titre, en « titre + lien »`, storyId);
+        return { ...src, url: match, readFull: false };
+      }
+    }
+    issues.push({
+      rule: 'R1',
+      level: 'error',
+      lang: ed.lang,
+      storyId,
+      message: `${src.outlet} : URL absente de raw.json, des fiches abonnées et des newsletters du jour, source retirée (ne jamais inventer d’URL) : ${src.url}`,
+    });
+    return null;
+  };
+
+  /** R2, provenance (R1), puis lecture intégrale (R1) ; null : source retirée. */
+  const checkSource = (src: SourceRef, storyId?: string): SourceRef | null => {
+    if (!keepSource(src, storyId)) return null;
+    const known = provenance(src, storyId);
+    return known && enforceReadFull(known, storyId);
+  };
+
   const enforceReadFull = (input: SourceRef, storyId?: string): SourceRef => {
     // Un seul nom par média (liste blanche) : « eldiario.es » et « elDiario.es » s'affichent pareil (R3).
     const src = { ...input, outlet: displayOutlet(ctx.whitelist, input.outlet, input.url) };
@@ -109,9 +144,9 @@ export function verifyEdition(input: unknown, ctx: VerifyContext): VerifyResult 
     const story = structuredClone(input);
     const id = story.id;
 
-    story.sources = story.sources.filter((s) => keepSource(s, id)).map((s) => enforceReadFull(s, id));
+    story.sources = story.sources.flatMap((s) => checkSource(s, id) ?? []);
     if (story.sources.length === 0) {
-      fix('R2', 'sujet retiré : plus aucune source dans le périmètre', id);
+      fix('R2', 'sujet retiré : plus aucune source dans le périmètre et dans la collecte du jour', id);
       return null;
     }
     if (!story.sources.some((s) => s.readFull)) {
@@ -239,7 +274,7 @@ export function verifyEdition(input: unknown, ctx: VerifyContext): VerifyResult 
   for (const section of ed.sections) {
     section.title = RUBRIC_LABELS[ed.lang][section.key];
     const stories: Story[] = [];
-    const briefs: SourceRef[] = section.briefs.filter((b) => keepSource(b)).map((b) => enforceReadFull(b));
+    const briefs: SourceRef[] = section.briefs.flatMap((b) => checkSource(b) ?? []);
     for (const st of section.stories) {
       const out = verifyStory(st, section);
       if (out === null) continue;

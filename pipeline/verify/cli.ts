@@ -29,7 +29,7 @@ try {
       ? 'OK : aucune violation.'
       : exitCode === 1
         ? 'Corrections appliquées dans *.verified.json : corrige les fichiers sources puis relance.'
-        : 'Erreur : édition invalide ou absente, fichier d’entrée illisible ou date incorrecte. Corrige avant de publier.',
+        : 'Erreur : édition invalide ou absente, fichier d’entrée illisible, date incorrecte ou URL de source introuvable (R1). Corrige avant de publier.',
   );
   process.exit(exitCode);
 } catch (e) {

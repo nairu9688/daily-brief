@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EditionSchema } from '@daily-brief/schema';
 import { runVerify } from '../../verify/run-verify';
-import { fixtureArticles, fixtureBrief, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
+import { fixtureBrief, fixtureRawJson, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
 
 function setupDay(withEs = true) {
   const outDir = mkdtempSync(join(tmpdir(), 'brief-'));
@@ -14,11 +14,7 @@ function setupDay(withEs = true) {
     if (e.lang === 'es' && !withEs) continue;
     writeFileSync(join(dayDir, `${e.lang}.json`), JSON.stringify(e));
   }
-  const articles = fixtureArticles().map((a, i) => ({
-    id: `a${i}`, url: a.url, outlet: 'X', title: 'T', description: null, lang: 'fr',
-    publishedAt: null, origin: 'thenewsapi', text: a.text,
-  }));
-  writeFileSync(join(dayDir, 'raw.json'), JSON.stringify({ date: '2026-11-06', collectedAt: '2026-11-06T04:20:00Z', articles, errors: [] }));
+  writeFileSync(join(dayDir, 'raw.json'), fixtureRawJson());
   return { outDir, dayDir };
 }
 

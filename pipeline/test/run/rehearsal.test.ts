@@ -16,7 +16,7 @@ import { runRender } from '../../render/run-render';
 import { runFinish } from '../../run/finish';
 import { runVerify } from '../../verify/run-verify';
 import { fakeTts } from '../audio/fake-tts';
-import { fixtureArticles, fixtureEdition, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
+import { fixtureEdition, fixtureRawJson, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
 import { DRIVE_TOKEN, startAppsScript } from '../publish/apps-script-server';
 import { fakeFetch } from '../render/fake-fetch';
 import { FAKE_KEY, FAKE_URL, fakeSupabase, type FakeSupabase } from '../supabase/fake-supabase';
@@ -104,9 +104,9 @@ async function rehearse(tts: ReturnType<typeof fakeTts>, opts: Rehearsal = {}) {
   const store = new MemoryContextStore({ threads: [{ ...THREAD, status: 'open', events: ['2026-11-01'] }] });
   const ctx = await runContext({ outDir, date: DAY, store, now: new Date(`${DAY}T04:13:00.000Z`) });
   expect(ctx.exitCode).toBe(0);
-  // 2. Collecte : les textes lus de la fixture.
-  const articles = fixtureArticles().map((a, i) => ({ id: `a${i}`, url: a.url, outlet: new URL(a.url).hostname, title: `Article ${i}`, description: null, lang: a.url.includes('pbs.org') ? 'en' : 'fr', publishedAt: null, origin: 'rss', text: a.text }));
-  writeFileSync(join(dayDir, 'raw.json'), JSON.stringify({ date: DAY, collectedAt: `${DAY}T04:15:00.000Z`, articles, errors: [] }));
+  // 2. Collecte : les sources de la fixture et ses textes lus.
+  // Toutes les sources citées par la fixture, comme si la collecte les avait ramassées (R1 : provenance des URL).
+  writeFileSync(join(dayDir, 'raw.json'), fixtureRawJson(DAY));
   // 3. Newsletters : un message enregistré depuis Gmail, converti mécaniquement.
   writeFileSync(join(dayDir, 'newsletters', 'gmail', 'm1.json'), JSON.stringify({ id: 'm1', from: 'Public Sénat <newsletter@publicsenat.fr>', subject: 'La Quotidienne', date: `${DAY}T05:00:00+01:00`, authenticationResults: 'mx.google.com; dkim=pass header.i=@publicsenat.fr; dmarc=pass (p=NONE) header.from=publicsenat.fr', html: `<p>Le Sénat examine le budget.</p><p><a href="${NL_ARTICLE}">Lire</a></p>` }));
   expect(runNewsletters({ outDir, date: DAY, now: new Date(`${DAY}T04:20:00.000Z`) }).report.written).toHaveLength(1);
@@ -228,14 +228,16 @@ describe('répétition de la routine sur la fixture', () => {
       expect(JSON.parse(readFileSync(join(dayDir, 'articles-report.json'), 'utf8')).written).toHaveLength(1);
     });
 
-    it('interrupteur à off : brief:articles n’écrit rien, et brief:verify ignore un dossier articles/ déjà là ; la source passe en « titre + lien », la citation est retirée', async () => {
+    it('interrupteur à off : brief:articles n’écrit rien, et brief:verify ignore un dossier articles/ déjà là ; l’URL n’est alors ni collectée ni portée par une fiche : source retirée (R1, erreur), citation retirée', async () => {
       const off = await rehearse(fakeTts(), { draft, articles: { enabled: false, messages: [subMessage()] } });
-      expect(lemonde(off.dayDir)).toMatchObject({ source: { readFull: false }, quote: null });
+      expect(lemonde(off.dayDir)).toEqual({ source: undefined, quote: null });
+      expect(off.codes).toEqual([2, 2, 2]);
+      expect(readFileSync(join(off.dayDir, 'verify-report.json'), 'utf8')).toContain(`source retirée (ne jamais inventer d’URL) : ${SUB_ARTICLE}`);
       expect(JSON.parse(readFileSync(join(off.dayDir, 'articles-report.json'), 'utf8'))).toMatchObject({ enabled: false, written: [] });
       await resetData(db);
       const leftover = await rehearse(fakeTts(), { draft, articles: { enabled: false, messages: [subMessage()], leftover: true } });
       expect(readdirSync(join(leftover.dayDir, 'articles')).filter((f) => f.endsWith('.md') && f !== 'index.md')).toHaveLength(1);
-      expect(lemonde(leftover.dayDir)).toMatchObject({ source: { readFull: false }, quote: null });
+      expect(lemonde(leftover.dayDir)).toEqual({ source: undefined, quote: null });
     });
 
     it('interrupteur à on, messages refusés (autre expéditeur, hors Envoyés, autre date, Complet: non, en-tête mal formé) : rien ne compte comme lu', async () => {

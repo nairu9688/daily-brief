@@ -6,7 +6,7 @@ import { formatArticleFile, type ArticleFile } from '../../articles/article-file
 import { canReadFull, loadWhitelist } from '../../lib/whitelist';
 import { buildSourceTexts, loadSubscriberArticles } from '../../verify/sources';
 import { verifyEdition } from '../../verify/verify-edition';
-import { fixtureEdition, WHITELIST_PATH } from '../helpers';
+import { fixtureEdition, fixtureRawArticles, WHITELIST_PATH } from '../helpers';
 
 const wl = loadWhitelist(WHITELIST_PATH);
 const URL_LM = 'https://www.lemonde.fr/politique/article/2026/11/05/budget_1.html';
@@ -59,7 +59,7 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     const ed = fixtureEdition('fr');
     ed.sections[0].stories[0].sources.push({ outlet: 'Le Monde', title: 'Le Sénat adopte le budget', url: URL_LM, lang: 'fr', readFull: true });
     const ctx = (complete: boolean) => ({
-      texts: buildSourceTexts([], [], {}, [{ url: URL_LM, text: 'Texte.', complete }]),
+      texts: buildSourceTexts(fixtureRawArticles(), [], {}, [{ url: URL_LM, text: 'Texte.', complete }]),
       whitelist: wl,
       prepaSubjects: new Map(),
       openThreads: [],
@@ -76,9 +76,10 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     const ed = fixtureEdition('fr');
     ed.sections[0].stories[0].sources.push({ outlet: 'Les Échos (via Europresse)', title: 'La BCE baisse ses taux', url: pseudo, lang: 'fr', readFull: true });
     const run = (subscriber: { url: string; text: string; complete: boolean }[]) =>
-      verifyEdition(ed, { texts: buildSourceTexts([], [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] }).edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo);
-    expect(run([])).toMatchObject({ readFull: false });
-    expect(run([{ url: 'https://lesechos.fr/?europresse=000000000000', text: 'Autre.', complete: true }])).toMatchObject({ readFull: false });
+      verifyEdition(ed, { texts: buildSourceTexts(fixtureRawArticles(), [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] }).edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo);
+    // Sans fiche du jour pour cette URL : elle n'existe nulle part, la source est retirée (R1, provenance).
+    expect(run([])).toBeUndefined();
+    expect(run([{ url: 'https://lesechos.fr/?europresse=000000000000', text: 'Autre.', complete: true }])).toBeUndefined();
     expect(run([{ url: pseudo, text: 'Texte.', complete: true }])).toMatchObject({ readFull: true, outlet: 'Les Échos (via Europresse)' });
   });
 
@@ -98,7 +99,7 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     const ed = fixtureEdition('es');
     ed.sections[0].stories[0].sources.push({ outlet: 'Revista Lejana', title: 'El reportaje', url: pseudo, lang: 'es', readFull: true });
     const run = (subscriber: { url: string; text: string; complete: boolean }[]) => {
-      const r = verifyEdition(ed, { texts: buildSourceTexts([], [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] });
+      const r = verifyEdition(ed, { texts: buildSourceTexts(fixtureRawArticles(), [], {}, subscriber), whitelist: wl, prepaSubjects: new Map(), openThreads: [] });
       return { src: r.edition?.sections[0].stories[0].sources.find((s) => s.url === pseudo), issues: r.issues.map((i) => i.message) };
     };
     // Sans fiche du jour : retirée de l'édition ES (R2), et jamais lue.
@@ -108,10 +109,11 @@ describe('articles abonnés dans brief:verify (R1)', () => {
     // Fiche complète du jour : gardée en ES et lue en entier ; fiche incomplète : gardée en « titre + lien ».
     expect(run([{ url: pseudo, text: 'Texto.', complete: true }]).src).toMatchObject({ readFull: true, outlet: 'Revista Lejana' });
     expect(run([{ url: pseudo, text: 'Texto.', complete: false }]).src).toMatchObject({ readFull: false });
-    // Citée dans l'édition FR sans fiche : gardée (FR accepte toute source) mais jamais lue.
+    // Citée dans l'édition FR : R2 l'accepterait (FR accepte toute source), mais sans fiche du jour l'URL n'existe nulle part (R1, erreur).
     const fr = fixtureEdition('fr');
     fr.sections[0].stories[0].sources.push({ outlet: 'Revista Lejana', title: 'El reportaje', url: pseudo, lang: 'es', readFull: true });
-    const frSrc = verifyEdition(fr, { texts: buildSourceTexts([], [], {}, []), whitelist: wl, prepaSubjects: new Map(), openThreads: [] }).edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo);
-    expect(frSrc).toMatchObject({ readFull: false });
+    const frRun = verifyEdition(fr, { texts: buildSourceTexts(fixtureRawArticles(), [], {}, []), whitelist: wl, prepaSubjects: new Map(), openThreads: [] });
+    expect(frRun.edition!.sections[0].stories[0].sources.find((s) => s.url === pseudo)).toBeUndefined();
+    expect(frRun.issues).toContainEqual(expect.objectContaining({ rule: 'R1', level: 'error' }));
   });
 });

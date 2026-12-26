@@ -22,6 +22,23 @@ describe('textes sources', () => {
     expect(t.textFor('https://www.npr.org/b')).toBeUndefined();
   });
 
+  it('connaît toutes les URL de raw.json, avec ou sans texte (normalisation de la collecte), et leurs titres', () => {
+    const t = buildSourceTexts(
+      [
+        { url: 'https://www.franceinfo.fr/a_1.html?utm_source=rss&xtor=RSS-3', text: null, title: 'Le Sénat adopte le budget' },
+        { url: 'https://www.npr.org/b', text: 'texte', title: 'Court' },
+      ],
+      [],
+    );
+    expect(t.inCollect('https://franceinfo.fr/a_1.html/#x')).toBe(true);
+    expect(t.inCollect('https://www.npr.org/b?fbclid=1')).toBe(true);
+    expect(t.inCollect('https://www.franceinfo.fr/a_2.html')).toBe(false);
+    expect(t.collectedWithTitle('Le Sénat adopte le budget !')).toEqual(['https://www.franceinfo.fr/a_1.html?utm_source=rss&xtor=RSS-3']);
+    expect(t.collectedWithTitle('le senat adopte le budget')).toHaveLength(1);
+    // Titre trop court pour identifier un article.
+    expect(t.collectedWithTitle('Court')).toEqual([]);
+  });
+
   it('compte comme lue une URL citée en lien dans une newsletter, sur le domaine de son éditeur', () => {
     const t = buildSourceTexts([], [`${fm('lemonde.fr')}Lire : [l’article](https://www.lemonde.fr/politique/article/x.html). Fin.`]);
     expect(t.inNewsletter('https://lemonde.fr/politique/article/x.html')).toBe(true);

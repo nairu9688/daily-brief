@@ -14,8 +14,23 @@ export interface SourceTexts {
   inNewsletter(url: string): boolean;
   /** Vrai si l'URL est celle d'un article abonné du jour marqué complet (`articles/*.md`, interrupteur à on) : texte lu (R1). */
   inSubscriberArticle(url: string): boolean;
-  /** Vrai si l'URL est celle d'une fiche abonnée du jour, complète ou non : sert seulement à R2 (URL stable de portail). */
+  /** Vrai si l'URL est celle d'une fiche abonnée du jour, complète ou non : R2 (URL stable de portail) et provenance (R1). */
   isSubscriberUrl(url: string): boolean;
+  /** Vrai si l'URL est celle d'un article de `raw.json`, avec ou sans texte, après la normalisation de la collecte (R1, provenance). */
+  inCollect(url: string): boolean;
+  /** URL (telles que collectées) des articles de `raw.json` dont le titre est celui-ci, à la ponctuation, la casse et aux accents près. */
+  collectedWithTitle(title: string): string[];
+}
+
+/** Titre réduit pour comparaison : sans accents, ponctuation ni casse ; vide s'il est trop court pour identifier un article. */
+export function titleKey(title: string): string {
+  const k = title
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return k.length >= 12 ? k : '';
 }
 
 /** Article abonné relu dans `articles/*.md` : seuls les articles complets comptent comme lus. */
@@ -57,7 +72,7 @@ function urlsIn(block: string): string[] {
 }
 
 export function buildSourceTexts(
-  articles: { url: string; text: string | null }[],
+  articles: { url: string; text: string | null; title?: string }[],
   newsletters: string[],
   scope: NewsletterScope = {},
   subscriber: SubscriberArticle[] = [],
@@ -67,7 +82,16 @@ export function buildSourceTexts(
     if (!url) return;
     byUrl.set(url, [...(byUrl.get(url) ?? []), text]);
   };
-  for (const a of articles) if (a.text) add(tryNormalizeUrl(a.url), a.text);
+  const collected = new Set<string>();
+  const byTitle = new Map<string, string[]>();
+  for (const a of articles) {
+    const u = tryNormalizeUrl(a.url);
+    if (!u) continue;
+    collected.add(u);
+    if (a.text) add(u, a.text);
+    const k = a.title ? titleKey(a.title) : '';
+    if (k) byTitle.set(k, [...(byTitle.get(k) ?? []), a.url]);
+  }
   const newsletterUrls = new Set<string>();
   for (const nl of newsletters) {
     // Le texte d'une URL est son bloc et le bloc précédent (le lien suit souvent le paragraphe).
@@ -109,6 +133,11 @@ export function buildSourceTexts(
     inNewsletter: (url) => newsletterUrls.has(tryNormalizeUrl(url) ?? ''),
     inSubscriberArticle: (url) => subscriberUrls.has(tryNormalizeUrl(url) ?? ''),
     isSubscriberUrl: (url) => anySubscriber.has(tryNormalizeUrl(url) ?? ''),
+    inCollect: (url) => collected.has(tryNormalizeUrl(url) ?? ''),
+    collectedWithTitle: (title) => {
+      const k = titleKey(title);
+      return k ? (byTitle.get(k) ?? []) : [];
+    },
   };
 }
 

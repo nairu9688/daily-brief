@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fixtureBrief, repoPath } from '../helpers';
+import { fixtureBrief, fixtureRawJson, repoPath } from '../helpers';
 
 const DAY = '2026-11-06';
 
@@ -25,6 +25,8 @@ function setup(): { out: string; dayDir: string } {
   const dayDir = join(out, DAY);
   mkdirSync(dayDir, { recursive: true });
   for (const e of fixtureBrief().editions) writeFileSync(join(dayDir, `${e.lang}.json`), JSON.stringify(e, null, 2));
+  // R1 : les sources doivent venir de la collecte du jour.
+  writeFileSync(join(dayDir, 'raw.json'), fixtureRawJson(DAY));
   return { out, dayDir };
 }
 

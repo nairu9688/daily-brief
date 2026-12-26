@@ -5,10 +5,13 @@ import { parseProgrammeSubjects } from '../../verify/prepa';
 import { buildSourceTexts } from '../../verify/sources';
 import { verifyEdition, type VerifyContext } from '../../verify/verify-edition';
 import { DEFAULT_PHOTO_QUERY } from '../../verify/visuals';
-import { fixtureArticles, fixtureEdition, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
+import { fixtureEdition, fixtureRawArticles, PROGRAMME_PATH, WHITELIST_PATH } from '../helpers';
+
+/** Articles de raw.json pour une URL hors fixture (R1 : une source doit venir de la collecte). */
+const collected = (url: string, title: string, text: string | null = null) => ({ url, title, text });
 
 const ctx: VerifyContext = {
-  texts: buildSourceTexts(fixtureArticles(), []),
+  texts: buildSourceTexts(fixtureRawArticles(), []),
   whitelist: loadWhitelist(WHITELIST_PATH),
   prepaSubjects: parseProgrammeSubjects(readFileSync(PROGRAMME_PATH, 'utf8')),
   openThreads: [],
@@ -43,7 +46,8 @@ describe('verifyEdition', () => {
     const e = fixtureEdition('fr');
     const eco = e.sections.find((s) => s.key === 'eco')!;
     eco.stories[0].sources = [{ outlet: 'Le Monde', title: 'Titre Le Monde', url: 'https://www.lemonde.fr/eco/x', lang: 'fr', readFull: true }];
-    const r = verifyEdition(e, ctx);
+    const texts = buildSourceTexts([...fixtureRawArticles(), collected('https://www.lemonde.fr/eco/x', 'Titre Le Monde')], []);
+    const r = verifyEdition(e, { ...ctx, texts });
     const out = r.edition!.sections.find((s) => s.key === 'eco')!;
     expect(out.stories).toHaveLength(0);
     expect(out.briefs).toContainEqual(expect.objectContaining({ url: 'https://www.lemonde.fr/eco/x', readFull: false }));
@@ -220,7 +224,7 @@ describe('verifyEdition', () => {
     story.sources.push({ outlet: 'Infobae', title: 'Titre', url, lang: 'es', readFull: true });
     story.stats = story.stats.map((s) => ({ ...s, sourceUrl: url }));
     const texts = buildSourceTexts(
-      [...fixtureArticles(), { url, text: '69 fallecidos en Urda. 2.ª tragedia en 9 meses. 197 escaños PP + Vox. 29N elecciones generales.' }],
+      [...fixtureRawArticles(), { url, title: 'Titre', text: '69 fallecidos en Urda. 2.ª tragedia en 9 meses. 197 escaños PP + Vox. 29N elecciones generales.' }],
       [],
     );
     const r = verifyEdition(e, { ...ctx, texts });
@@ -237,7 +241,7 @@ describe('verifyEdition', () => {
     story.sources.push({ outlet: 'Le Monde', title: 'Titre', url, lang: 'fr', readFull: true });
     story.quote = { text: 'nous irons jusqu’au bout de cette mobilisation sociale', speaker: 'Sophie Binet', translation: null, sourceUrl: url };
     const texts = buildSourceTexts(
-      [...fixtureArticles(), { url, text: 'Sophie Binet a déclaré : « nous irons jusqu’au bout de cette mobilisation sociale ».' }],
+      [...fixtureRawArticles(), { url, title: 'Titre', text: 'Sophie Binet a déclaré : « nous irons jusqu’au bout de cette mobilisation sociale ».' }],
       [],
     );
     const r = verifyEdition(e, { ...ctx, texts });
@@ -269,7 +273,7 @@ describe('verifyEdition', () => {
     const eco = e.sections.find((s) => s.key === 'eco')!;
     eco.stories[0].sources = [{ outlet: 'Le Monde', title: 'Titre Le Monde', url, lang: 'fr', readFull: true }];
     eco.briefs.push({ outlet: 'Le Monde', title: 'Déjà là', url: 'https://lemonde.fr/eco/x/', lang: 'fr', readFull: false });
-    const r = verifyEdition(e, ctx);
+    const r = verifyEdition(e, { ...ctx, texts: buildSourceTexts([...fixtureRawArticles(), collected(url, 'Titre Le Monde')], []) });
     const out = r.edition!.sections.find((s) => s.key === 'eco')!;
     expect(out.briefs.filter((b) => b.url.includes('lemonde.fr/eco/x'))).toHaveLength(1);
     expect(out.briefs.find((b) => b.url.includes('lemonde.fr/eco/x'))!.title).toBe('Déjà là');
@@ -284,7 +288,8 @@ describe('R3 : identité normalisée des médias', () => {
       { outlet: 'bbc.com', title: 'A', url: 'https://www.bbc.com/news/a', lang: 'en', readFull: true },
       { outlet: 'BBC', title: 'B', url: 'https://www.bbc.co.uk/news/b', lang: 'en', readFull: true },
     ];
-    const r = verifyEdition(e, ctx);
+    const texts = buildSourceTexts([...fixtureRawArticles(), collected('https://www.bbc.com/news/a', 'A'), collected('https://www.bbc.co.uk/news/b', 'B')], []);
+    const r = verifyEdition(e, { ...ctx, texts });
     const out = r.edition!.sections.flatMap((s) => s.stories).find((s) => s.id === story.id)!;
     expect(out.sources.map((s) => s.outlet)).toEqual(['BBC News', 'BBC News']);
     expect(r.issues).toContainEqual(expect.objectContaining({ rule: 'R3', storyId: story.id, level: 'warning' }));
