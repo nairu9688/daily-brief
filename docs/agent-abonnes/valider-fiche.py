@@ -39,7 +39,7 @@ import os
 import re
 import sys
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
@@ -855,6 +855,10 @@ def validate(subject, body_raw, size, date=None, header_only=False):
     body = unwrapped
     if header["date"] > subj["date"]:
         errors.append("article daté du %s (après le brief du %s)" % (header["date"], subj["date"]))
+    else:
+        d_minus_2 = (datetime.strptime(subj["date"], "%Y-%m-%d") - timedelta(days=2)).strftime("%Y-%m-%d")
+        if header["date"] < d_minus_2:
+            warnings.append("article paru le %s, avant D-2 (%s) : à ne garder que pour une grande analyse ; préférer les articles de D-1 ou de la nuit" % (header["date"], d_minus_2))
     if js_len(body) > MAX_TEXT_CHARS:
         errors.append("texte trop long (%d caractères, %d au plus ; jamais tronqué)" % (js_len(body), MAX_TEXT_CHARS))
     source = header["source"]

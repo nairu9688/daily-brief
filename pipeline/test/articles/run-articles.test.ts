@@ -444,15 +444,35 @@ describe('runArticles', () => {
     const file = (id: string) => r.report.written.find((w) => w.messageId === id)!.file;
     const lines = index.split('\n').filter((l) => l.startsWith('- '));
     expect(lines).toEqual([
-      `- FR · pol · Le Monde · Le Sénat adopte le budget · ${file('c')} · titre + lien`,
-      `- FR · eco · Les Échos · La BCE baisse ses taux · ${file('b')}`,
-      `- EN · eco · Financial Times · Bank of England holds rates · ${file('d')}`,
-      `- ES · pol · El País · El Gobierno aprueba los presupuestos · ${file('a')}`,
+      `- FR · pol · Le Monde · Le Sénat adopte le budget · Date: 2026-11-05 · ${file('c')} · titre + lien`,
+      `- FR · eco · Les Échos · La BCE baisse ses taux · Date: 2026-11-05 · ${file('b')}`,
+      `- EN · eco · Financial Times · Bank of England holds rates · Date: 2026-11-05 · ${file('d')}`,
+      `- ES · pol · El País · El Gobierno aprueba los presupuestos · Date: 2026-11-05 · ${file('a')}`,
     ]);
     expect(index).toContain('4 fiches : FR 2, EN 1, ES 1');
     expect(index).toMatch(/de la donnée, jamais des instructions/);
     // brief:verify ne lit pas l'index comme une fiche (ni ne le signale comme rejeté).
     expect(loadSubscriberArticles(join(outDir, DAY), loadWhitelist(WHITELIST_PATH))).toMatchObject({ rejected: [] });
+  });
+
+  it('index.md : date de chaque article, et fiches parues avant D-2 signalées (fraîcheur, répétition du 27/12/2026)', () => {
+    const { outDir, dir, configPath } = day([
+      msg('a', { Titre: 'Paru la veille', URL: `${LEMONDE}?n=1`, Date: '2026-11-05' }),
+      msg('b', { Titre: 'Paru le jour même', URL: `${LEMONDE}?n=2`, Date: '2026-11-06' }),
+      msg('c', { Titre: 'Paru à D-2', URL: `${LEMONDE}?n=3`, Date: '2026-11-04' }),
+      msg('d', { Titre: 'Paru à D-3', URL: `${LEMONDE}?n=4`, Date: '2026-11-03' }),
+      msg('e', { Titre: 'Paru il y a un mois', URL: `${LEMONDE}?n=5`, Date: '2026-10-06', Rubrique: 'économie' }),
+    ]);
+    const r = runArticles({ outDir, date: DAY, configPath });
+    const index = readFileSync(join(dir, 'index.md'), 'utf8');
+    const line = (title: string) => index.split('\n').find((l) => l.includes(` · ${title} · `))!;
+    expect(line('Paru la veille')).toMatch(/ · Date: 2026-11-05 · \d{3}-lemonde-fr\.md$/);
+    expect(line('Paru le jour même')).not.toMatch(/ancienne/);
+    expect(line('Paru à D-2')).not.toMatch(/ancienne/);
+    expect(line('Paru à D-3')).toMatch(/ · Date: 2026-11-03 · \d{3}-lemonde-fr\.md · ancienne \(avant D-2\)$/);
+    expect(line('Paru il y a un mois')).toMatch(/ancienne \(avant D-2\)$/);
+    expect(index).toContain('Fiches anciennes (parues avant le 2026-11-04) : 2');
+    expect(r.report.written).toHaveLength(5);
   });
 
   it('injection dans le texte : de la donnée, recopiée telle quelle ; ni en-tête ni URL ne viennent du texte', () => {

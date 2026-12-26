@@ -155,6 +155,14 @@ describe.skipIf(!python)('valider-fiche.py', () => {
     }
   });
 
+  it('article paru avant D-2 : accepté, mais signalé (fraîcheur)', () => {
+    const base = draft('exemple-fiche.md').raw;
+    expect(validate(base.replace('Date: 2026-12-26', 'Date: 2026-12-25')).out).not.toMatch(/avant D-2/);
+    const old = validate(base.replace('Date: 2026-12-26', 'Date: 2026-12-24'));
+    expect(old.status).toBe(0);
+    expect(old.out).toContain('article paru le 2026-12-24, avant D-2 (2026-12-25)');
+  });
+
   it('lignes repliées par Gmail : le script les recolle comme brief:articles et le signale', () => {
     const base = draft('exemple-fiche.md').raw;
     const wrapped = base.replace(

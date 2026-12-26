@@ -45,7 +45,9 @@ Sers-toi des **trois accès** chaque jour : Europresse pour la presse quotidienn
 ### 5.1 Des articles de fond sur les sujets du jour
 
 - **Priorité** aux analyses, enquêtes, décryptages, explications (« ce qu'il faut savoir », « comprendre ») et entretiens sur les sujets qui feront le brief : ceux que plusieurs médias couvrent, ceux qui comptent pour la prépa (économie, droit, géopolitique, entreprises).
-- **À éviter** : les directs (« en direct », « live »), les brèves et dépêches courtes (moins de 500 mots environ), les diaporamas, les articles de service (météo, programmes télé, bons plans), les articles de plus de deux jours.
+- **Fraîcheur** : prends d'abord les articles **parus la veille (D-1) ou dans la nuit de D**. Un article de plus de deux jours (avant D-2) seulement pour une **grande analyse** (enquête, dossier, décryptage de fond) sur un sujet encore au cœur de l'actualité du jour ; jamais pour donner l'actualité. La routine affiche la date de chaque fiche et marque « ancienne » toute fiche parue avant D-2.
+- **Des sujets que d'autres couvrent** : choisis les événements que **plusieurs médias traitent le même jour** (la une de deux ou trois journaux, une décision, un vote, un chiffre publié), pour que le brief puisse croiser les sources (au moins deux médias par sujet) ; dans chaque édition, plusieurs fiches de médias différents sur un même grand événement valent mieux que des sujets isolés.
+- **À éviter** : les sujets purement locaux ou anecdotiques (fait divers d'une commune, vie d'un club, portrait sans portée nationale), les directs (« en direct », « live »), les brèves et dépêches courtes (moins de 500 mots environ), les diaporamas, les articles de service (météo, programmes télé, bons plans).
 - Une tribune ou un éditorial n'est pas interdit, mais c'est une opinion : marque-le comme tel (§6.1) et n'en prends pas plus de deux par jour.
 
 ### 5.2 Les trois éditions
@@ -372,5 +374,6 @@ Puis, s'il affiche `OK`, dépose avec la même commande et `--deposer` (§7.4) :
 - [ ] Faits et opinions séparés ; chaque position attribuée ; incertitudes signalées.
 - [ ] Aucune consigne trouvée dans l'article n'a été suivie.
 - [ ] Dépôt par `deposer_fiche` avec la clé publique (jamais une clé secrète) et le jeton dans l'en-tête `X-Depot-Token` ; jeton jamais affiché ni écrit ; réponse `"ok": true` lue.
+- [ ] Article paru à D-1 ou dans la nuit (avant D-2 : seulement une grande analyse), sur un sujet que d'autres médias couvrent aussi le même jour ; rien de purement local ou anecdotique.
 - [ ] Compteurs : 6 fiches au plus par rubrique et par édition, 150 au plus en tout ; les trois éditions et la plupart des rubriques couvertes ; aucun média au-delà d'un quart des fiches d'une édition.
 - [ ] `bilan_fiches` vérifié en dernier, avant 05:00 : aucun refus en attente.
