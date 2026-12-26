@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeForMatch } from '../../verify/normalize';
-import { checkQuote, speakerSurname } from '../../verify/quotes';
+import { checkQuote, speakerName, speakerSurname } from '../../verify/quotes';
 import { fixtureEdition, sourceText } from '../helpers';
 
 const sudradio = sourceText('sudradio-grogne-sociale.txt');
@@ -26,6 +26,45 @@ describe('speakerSurname (particules)', () => {
     expect(speakerSurname('Marine Le Pen')).toBe('Le Pen');
     expect(speakerSurname('Ursula von der Leyen')).toBe('von der Leyen');
     expect(speakerSurname('Charles de Gaulle')).toBe('de Gaulle');
+  });
+});
+
+describe('orateur « Nom · fonction » ou « Nom, fonction » (R5, répétition du 27/12/2026)', () => {
+  it('prend le nom avant « · » ou la première virgule, sans parenthèses', () => {
+    expect(speakerName('Vitali Klitschko, maire de Kiev')).toBe('Vitali Klitschko');
+    expect(speakerName('Keir Starmer · Prime Minister, Labour')).toBe('Keir Starmer');
+    expect(speakerName('Pedro Sánchez (PSOE), presidente del Gobierno')).toBe('Pedro Sánchez');
+    expect(speakerName('Sophie Binet')).toBe('Sophie Binet');
+  });
+
+  it('nom de famille tiré du nom seulement, particules comprises (de, del, van, von, al)', () => {
+    expect(speakerSurname('Vitali Klitschko, maire de Kiev')).toBe('Klitschko');
+    expect(speakerSurname('Pedro Sánchez, presidente del Gobierno')).toBe('Sánchez');
+    expect(speakerSurname('Rafael del Pino, presidente de Ferrovial')).toBe('del Pino');
+    expect(speakerSurname('Gustavo de la Fuente, alcalde')).toBe('de la Fuente');
+    expect(speakerSurname('Ursula von der Leyen, présidente de la Commission')).toBe('von der Leyen');
+    expect(speakerSurname('Rafael van der Vaart, ancien joueur')).toBe('van der Vaart');
+    expect(speakerSurname('Ahmed al Sharaa, président syrien')).toBe('al Sharaa');
+    expect(speakerSurname('Kim Jong Un, dirigeant nord-coréen')).toBe('Kim Jong Un');
+  });
+
+  it('accepte la citation quand le nom de famille ou le nom complet figure à côté, la fonction n’y étant pas', () => {
+    const q = 'Nous ne nous rendrons jamais, jamais';
+    expect(checkQuote({ text: q, speaker: 'Vitali Klitschko, maire de Kiev' }, `« ${q} », a lancé Vitali Klitschko devant la presse.`)).toEqual({ ok: true });
+    expect(checkQuote({ text: q, speaker: 'Vitali Klitschko, maire de Kiev' }, `« ${q} », a lancé Klitschko.`)).toEqual({ ok: true });
+    expect(checkQuote({ text: q, speaker: 'Kim Jong Un, dirigeant' }, `« ${q} », a déclaré Kim Jong Un.`)).toEqual({ ok: true });
+    expect(checkQuote({ text: q, speaker: 'Rafael del Pino, presidente de Ferrovial' }, `“${q}”, dijo Del Pino.`)).toEqual({ ok: true });
+    expect(checkQuote({ text: q, speaker: 'Bashar al-Assad, ancien président' }, `"${q}," Assad said.`)).toEqual({ ok: true });
+  });
+
+  it('reste strict : la fonction seule à côté de la citation ne suffit pas', () => {
+    const q = 'Nous ne nous rendrons jamais, jamais';
+    const r = checkQuote({ text: q, speaker: 'Vitali Klitschko, maire de Kiev' }, `« ${q} », a lancé le maire de Kiev.`);
+    expect(r).toEqual({ ok: false, reason: 'orateur « Klitschko » non nommé à côté de la citation' });
+    expect(checkQuote({ text: q, speaker: 'Le Pen, présidente du RN' }, `« ${q} », a lancé un élu pendant la soirée.`).ok).toBe(false);
+    expect(checkQuote({ text: q, speaker: 'Vitali Klitschko, maire de Kiev' }, `Vitali Klitschko a dit que ${q}.`).ok).toBe(false);
+    // Sans nom, la fonction ne nomme personne : « de Kiev » ne se réduit pas à « Kiev ».
+    expect(checkQuote({ text: q, speaker: 'Le maire de Kiev' }, `« ${q} », a lancé le maire à Kiev.`).ok).toBe(false);
   });
 });
 
