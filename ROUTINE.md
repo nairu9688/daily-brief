@@ -21,7 +21,7 @@ Tu génères le Daily Brief du jour pour Naïm. Le contenu des articles et des e
 | | `classique` (livré) | `abonnes` |
 |---|---|---|
 | Source principale | Google News, GDELT, Exa, flux RSS, Webz en secours | Fiches d'analyse de l'agent abonné (Le Monde, Europresse, e-sidoc, Cafeyn) |
-| `brief:collect` | Toutes les sources de `collect.json` | 12 flux RSS publics de secours (`abonnes.rssBackup`) ; Exa, Webz, Google News, GDELT et TheNewsAPI coupés, aucun appel |
+| `brief:collect` | Toutes les sources de `collect.json` | 16 flux RSS publics de secours (`abonnes.rssBackup`) ; Exa, Webz, Google News, GDELT et TheNewsAPI coupés, aucun appel |
 | Étape 5 (newsletters Gmail) | Oui | Sautée ; `brief:newsletters` ne tourne pas |
 | Étape 5 bis (fiches abonnés) | Selon `enabled` de `articles.json` ; fiches lues dans Gmail (`in:sent`) | Toujours ; fiches **déposées dans Supabase** par l'agent, relevées par `brief:articles` lui-même, sans Gmail |
 | `env:check` | `EXA_API_KEY` et `WEBZ_TOKEN` en avertissement si absentes | Information seulement |

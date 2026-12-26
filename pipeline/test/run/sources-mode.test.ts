@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isReadableFeedDomain, loadFeeds } from '../../collect/rss';
 import { loadSourcesConfig, SOURCES_PATH, sourcesMode } from '../../lib/sources-mode';
-import { loadWhitelist } from '../../lib/whitelist';
+import { canReadFull, loadWhitelist } from '../../lib/whitelist';
 import { runCli } from '../run-cli';
 import { repoPath, WHITELIST_PATH } from '../helpers';
 
@@ -21,10 +21,10 @@ describe('mode des sources (pipeline/config/sources.json)', () => {
     expect(sourcesMode()).toMatchObject({ mode: 'classique' });
   });
 
-  it('flux RSS de secours : 8 à 12, tous dans feeds.json, sur un domaine lisible (full ou feed), dans les trois langues, France 24 compris', () => {
+  it('flux RSS de secours : 8 à 16, tous dans feeds.json, sur un domaine lisible (full ou feed), dans les trois langues, France 24 compris', () => {
     const backup = loadSourcesConfig().abonnes.rssBackup;
     expect(backup.length).toBeGreaterThanOrEqual(8);
-    expect(backup.length).toBeLessThanOrEqual(12);
+    expect(backup.length).toBeLessThanOrEqual(16);
     const feeds = loadFeeds(repoPath('pipeline/config/feeds.json'));
     const wl = loadWhitelist(WHITELIST_PATH);
     const langs = new Set<string>();
@@ -36,6 +36,20 @@ describe('mode des sources (pipeline/config/sources.json)', () => {
     }
     expect([...langs].sort()).toEqual(['en', 'es', 'fr']);
     expect(backup.some((u) => u.includes('france24.com'))).toBe(true);
+  });
+
+  it('flux de secours EN et ES assez fournis en textes intégraux (répétition abonnés du 27/12/2026)', () => {
+    const backup = loadSourcesConfig().abonnes.rssBackup;
+    const feeds = loadFeeds(repoPath('pipeline/config/feeds.json'));
+    const wl = loadWhitelist(WHITELIST_PATH);
+    const fullFor = (lang: string) => backup.filter((u) => feeds.find((f) => f.url === u)?.lang === lang && canReadFull(wl, u));
+    // Le flux Guardian « world » répondait 403 ; Al Jazeera, CBS News et Euronews EN le remplacent.
+    expect(backup).not.toContain('https://www.theguardian.com/world/rss');
+    expect(backup).toEqual(expect.arrayContaining(['https://www.aljazeera.com/xml/rss/all.xml', 'https://www.cbsnews.com/latest/rss/main', 'https://www.euronews.com/rss']));
+    // Europa Press ne donne que des titres et elDiario.es est surtout payant : El Confidencial et Newtral en plus.
+    expect(backup).toEqual(expect.arrayContaining(['https://rss.elconfidencial.com/espana/', 'https://www.newtral.es/feed/']));
+    expect(fullFor('en').length).toBeGreaterThanOrEqual(5);
+    expect(fullFor('es').length).toBeGreaterThanOrEqual(6);
   });
 
   it('refuse un mode inconnu, un flux de secours en double ou en http ; illisible = classique, avec la raison', () => {
