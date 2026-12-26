@@ -13,6 +13,35 @@ describe('photoQueryPlaceWarning (R11, 20/11/2026)', () => {
   });
 });
 
+describe('photoQueryProblem (R11) : particules et lieux ne sont pas des noms de personne (répétition du 27/12/2026)', () => {
+  const people = [
+    'Gustavo de la Fuente, alcalde',
+    'Rafael del Pino, presidente de Ferrovial',
+    'Isabel Díaz Ayuso, presidenta de la Comunidad de Madrid',
+    'Catherine, Princess of Wales',
+    'Duke of Westminster',
+    'Vitali Klitschko, maire de Kiev',
+    'Florence Parly · ancienne ministre',
+  ];
+
+  it('accepte « la defense… », « houses of parliament london » et « madrid puerta del sol »', () => {
+    expect(photoQueryProblem('la defense business district paris', people)).toBeNull();
+    expect(photoQueryProblem('houses of parliament london', people)).toBeNull();
+    expect(photoQueryProblem('madrid puerta del sol', people)).toBeNull();
+  });
+
+  it('un lieu cité dans la fonction ou porté par un prénom n’est pas un nom de personne', () => {
+    expect(photoQueryProblem('kiev city hall', people)).toBeNull();
+    expect(photoQueryProblem('florence cathedral italy', people)).toBeNull();
+  });
+
+  it('refuse toujours le nom d’une personne citée', () => {
+    expect(photoQueryProblem('ayuso rally madrid', people)).toMatch(/nom de personne dans la requête : ayuso/);
+    expect(photoQueryProblem('klitschko kiev city hall', people)).toMatch(/klitschko/);
+    expect(photoQueryProblem('fuente town hall spain', people)).toMatch(/fuente/);
+  });
+});
+
 describe('photoQueryProblem (R11)', () => {
   it('accepte une requête d’objets ou de lieux', () => {
     expect(photoQueryProblem('high-speed train', ['Sophie Binet · CGT'])).toBeNull();
