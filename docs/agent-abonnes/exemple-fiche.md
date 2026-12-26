@@ -81,6 +81,11 @@ L'avis de la Cour des comptes est nouveau : il n'était pas connu avant le 24 d�
 L'article ne détaille pas la répartition des 40 milliards d'euros entre État, Sécurité sociale et collectivités. La position de l'opposition est résumée par la journaliste, sans citation directe. L'écart avec le chiffre des Échos n'est pas tranché.
 ```
 
+Cette fiche est en français (`Langue: fr`) : ses citations sont suivies de « a déclaré » ou « écrit ». Pour un article anglais ou espagnol, toute la fiche est dans la langue de l'article, verbe d'attribution compris (`PROMPT-agent-abonnes.md`, §6.2 et §8) :
+
+- `Langue: en` : “We will not back down on this,” said Keir Starmer, Prime Minister.
+- `Langue: es` : « No vamos a ceder ante el chantaje », dijo Pedro Sánchez, presidente del Gobierno.
+
 La réponse de `deposer_fiche` à ce dépôt :
 
 ```json

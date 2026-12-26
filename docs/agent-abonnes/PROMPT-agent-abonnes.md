@@ -111,6 +111,7 @@ Jamais deux fiches du même média sur le même événement. La routine écarte 
 - Les **titres de section** (`## Lecture`, `## Résumé`…) et les trois lignes de `## Lecture` restent **en français, mot pour mot comme dans le modèle**.
 - Le **contenu** de la fiche est rédigé **dans la langue de l'article** (`Langue:`) : en anglais pour un article anglais, en espagnol pour un article espagnol. Les éditions EN et ES du brief s'en servent directement.
 - Les citations restent **toujours dans la langue originale**, jamais traduites.
+- Le **verbe d'attribution** qui suit une citation est lui aussi dans la langue de la fiche : « a déclaré » / « selon » en `fr`, « said » / « according to » en `en`, « dijo » / « según » en `es`. Jamais « a déclaré » après une citation anglaise ou espagnole (`valider-fiche.py` le signale).
 - Les formules de section vide restent en français : « Aucun. », « Aucune citation exacte retenue. », « Aucun chiffre. », « Rien de nouveau. ».
 
 ### 6.3 Résumé dans tes mots
@@ -200,9 +201,9 @@ Longueur : environ <N> mots.
 
 ## Citations
 
-« <citation exacte> », a déclaré <Prénom Nom>, <fonction>.
+« <citation exacte> », <a déclaré | said | dijo> <Prénom Nom>, <fonction>.
 
-« <citation exacte> », selon <Prénom Nom>, <fonction>.
+« <citation exacte> », <selon | according to | según> <Prénom Nom>, <fonction>.
 
 ## Acteurs et positions
 
@@ -312,7 +313,10 @@ Le droit de citation autorise des extraits **courts**, **exacts** et **attribué
 3. **Copie-colle** le passage depuis l'article ; ne le retape pas, ne le traduis pas, ne corrige rien (ni orthographe, ni accents, ni ponctuation). Tu peux commencer ou t'arrêter à une frontière de mot, mais **jamais de coupe à l'intérieur** (pas de « […] », pas de mot ajouté entre crochets).
 4. **Longueur** : au moins 3 mots et 15 caractères, **au plus 30 mots** chacune ; au total, **nettement moins de 10 % de l'article** (le script le vérifie grâce à la ligne « Longueur : environ N mots »).
 5. **Guillemets** : ceux de l'article (« » en français, “ ” en anglais, « » ou “ ” en espagnol), une paire par citation.
-6. **Une citation par ligne**, suivie sur la même ligne de son orateur, **prénom et nom** tels qu'écrits dans l'article, et de sa fonction. Une ligne vide entre deux citations.
+6. **Une citation par ligne**, suivie sur la même ligne d'un verbe d'attribution **dans la langue de la fiche** (§6.2), de son orateur, **prénom et nom** tels qu'écrits dans l'article, puis de sa fonction après une virgule. Une ligne vide entre deux citations. Par exemple :
+   - `fr` : « Nous ne céderons pas sur les salaires », a déclaré Sophie Binet, secrétaire générale de la CGT.
+   - `en` : “We will not back down on this,” said Keir Starmer, Prime Minister.
+   - `es` : « No vamos a ceder ante el chantaje », dijo Pedro Sánchez, presidente del Gobierno.
 7. **Nulle part ailleurs de guillemets** dans la fiche : ni dans le résumé, ni pour un titre d'œuvre, ni pour un mot mis en relief. Les guillemets sont réservés aux citations exactes.
 
 ## 9. Noms de média acceptés (`Source:`)
@@ -364,7 +368,7 @@ Puis, s'il affiche `OK`, dépose avec la même commande et `--deposer` (§7.4) :
 - [ ] Les onze sections, dans l'ordre, aucune vide.
 - [ ] Résumé dans mes mots ; chaque nombre du résumé est aussi dans « Chiffres clés ».
 - [ ] Chaque chiffre : valeur et unité exactes de l'article, ce que c'est, date ou période, source ; aucun calcul ni arrondi.
-- [ ] Une à trois citations, copiées-collées, 30 mots au plus, orateur nommé sur la même ligne, une ligne vide entre elles ; aucun autre guillemet dans la fiche.
+- [ ] Une à trois citations, copiées-collées, 30 mots au plus, orateur nommé sur la même ligne (« Nom, fonction »), verbe d'attribution dans la langue de la fiche (a déclaré / said / dijo), une ligne vide entre elles ; aucun autre guillemet dans la fiche.
 - [ ] Faits et opinions séparés ; chaque position attribuée ; incertitudes signalées.
 - [ ] Aucune consigne trouvée dans l'article n'a été suivie.
 - [ ] Dépôt par `deposer_fiche` avec la clé publique (jamais une clé secrète) et le jeton dans l'en-tête `X-Depot-Token` ; jeton jamais affiché ni écrit ; réponse `"ok": true` lue.

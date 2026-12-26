@@ -6,6 +6,8 @@ Une fiche par article, déposée par l'appel `deposer_fiche` (`PROMPT-agent-abon
 - **Corps** (`p_body`) : tout le reste, à partir de `Source:`, en texte simple.
 - Pas de ligne vide ni d'espace avant les clés de l'en-tête ; les huit clés, chacune une fois, puis une ligne `---` seule.
 - Une ligne par paragraphe ou par élément de liste, et une ligne vide entre deux paragraphes. Ne coupez jamais vous-même une phrase sur deux lignes.
+- Écrivez la fiche dans la langue de l'article (`Langue`), **verbe d'attribution des citations compris** : « a déclaré » / « selon » en `fr`, « said » / « according to » en `en`, « dijo » / « según » en `es` (« "We will not back down," said Keir Starmer, Prime Minister. » ; « « No vamos a ceder », dijo Pedro Sánchez, presidente del Gobierno. »). Jamais « a déclaré » après une citation anglaise ou espagnole : `valider-fiche.py` le signale.
+- Orateur : son nom d'abord, puis sa fonction après une virgule (« Vitali Klitschko, maire de Kiev ») ; le contrôle cherche le nom de famille à côté de la citation, pas la fonction.
 - Ne laissez aucune section vide : écrivez « Aucun. », « Aucune citation exacte retenue. » ou « Rien de nouveau. ».
 
 Valeurs permises :
@@ -57,9 +59,9 @@ Longueur : environ <N> mots.
 
 ## Citations
 
-« <citation exacte, 30 mots au plus, recopiée de l'article> », a déclaré <Prénom Nom>, <fonction>.
+« <citation exacte, 30 mots au plus, recopiée de l'article> », <a déclaré | said | dijo> <Prénom Nom>, <fonction>.
 
-« <deuxième citation exacte, facultative> », selon <Prénom Nom>, <fonction>.
+« <deuxième citation exacte, facultative> », <selon | according to | según> <Prénom Nom>, <fonction>.
 
 ## Acteurs et positions
 

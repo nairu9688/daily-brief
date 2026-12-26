@@ -692,6 +692,26 @@ def number_tokens(text, ignore_dates=True):
     return out
 
 
+# Verbe d'attribution d'une citation : il suit la langue de la fiche (« Langue: »), jamais le français par défaut.
+ATTRIBUTION_VERB = {"fr": "a déclaré", "en": "said", "es": "dijo"}
+ATTRIBUTION_WORDS = {
+    "fr": ["a déclaré", "a dit", "a affirmé", "a ajouté", "a expliqué", "a estimé", "a assuré", "a prévenu", "selon"],
+    "en": ["said", "says", "told", "added", "according to"],
+    "es": ["dijo", "declaró", "afirmó", "añadió", "explicó", "aseguró", "según"],
+}
+
+
+def attribution_in_other_language(text, lang):
+    """Premier verbe d'attribution d'une autre langue que celle de la fiche, ou None."""
+    for other, verbs in ATTRIBUTION_WORDS.items():
+        if other == lang:
+            continue
+        for v in verbs:
+            if re.search(r"(?<![^\W_])" + re.escape(v) + r"(?![^\W_])", text, re.I):
+                return v
+    return None
+
+
 def check_fiche(header, body, errors, warnings):
     sections, before = split_sections(body)
     if any(js_trim(l) for l in before):
@@ -766,6 +786,9 @@ def check_fiche(header, body, errors, warnings):
         outside = s[: sp[0].start()] + " " + s[sp[0].end():]
         if not re.search(r"\b[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’\-]+", outside):
             errors.append("citation sans orateur nommé sur la même ligne : « %s »" % s[:70])
+        foreign = attribution_in_other_language(outside, header["lang"])
+        if foreign:
+            warnings.append("verbe d’attribution « %s » dans une fiche en « %s » : écrire « %s » (le verbe suit la langue de la fiche)" % (foreign, header["lang"], ATTRIBUTION_VERB[header["lang"]]))
         quotes.append(len(w))
     if header["complete"] and len(quotes) == 0 and not re.search(r"^aucune\b", content.get("Citations", ""), re.I | re.M):
         errors.append("aucune citation : en donner 1 à 3, ou écrire « Aucune citation exacte retenue. »")

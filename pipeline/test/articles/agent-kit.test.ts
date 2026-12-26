@@ -139,6 +139,22 @@ describe.skipIf(!python)('valider-fiche.py', () => {
     }
   });
 
+  it('verbe d’attribution des citations dans la langue de la fiche : said, dijo, a déclaré acceptés ; un verbe d’une autre langue est signalé (répétition du 27/12/2026)', () => {
+    const base = draft('exemple-fiche.md').raw;
+    const fiche = (lang: string, verb: string) =>
+      base.replace('Langue: fr', `Langue: ${lang}`).replace('», a déclaré la ministre des comptes publics, Hélène Vasseur', `», ${verb} Hélène Vasseur, ministre des comptes publics,`).replace('», écrit le premier président', `», ${verb} le premier président`);
+    for (const [lang, verb] of [['fr', 'a déclaré'], ['en', 'said'], ['es', 'dijo']] as const) {
+      const r = validate(fiche(lang, verb));
+      expect(r.status, `${lang}\n${r.out}`).toBe(0);
+      expect(r.out, lang).not.toMatch(/verbe d’attribution/);
+    }
+    for (const [lang, verb, want] of [['en', 'a déclaré', 'said'], ['es', 'a déclaré', 'dijo'], ['en', 'dijo', 'said'], ['fr', 'said', 'a déclaré']] as const) {
+      const r = validate(fiche(lang, verb));
+      expect(r.status, `${lang} ${verb}\n${r.out}`).toBe(0);
+      expect(r.out, `${lang} ${verb}`).toContain(`verbe d’attribution « ${verb} » dans une fiche en « ${lang} » : écrire « ${want} »`);
+    }
+  });
+
   it('lignes repliées par Gmail : le script les recolle comme brief:articles et le signale', () => {
     const base = draft('exemple-fiche.md').raw;
     const wrapped = base.replace(
